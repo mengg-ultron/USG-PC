@@ -437,7 +437,7 @@
               <label class="flex items-center gap-2 mt-2 text-[10px] font-bold text-slate-500">Alasan loss jam ini<select id="opLossReason" class="flex-1 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"><option value="">Tidak ada</option><option>Mesin rusak</option><option>Tunggu material</option><option>Ganti style</option><option>Absen / MP kurang</option><option>Masalah kualitas</option><option>Lainnya</option></select></label>
             </div>
 
-            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-2">
+            <div class="grid grid-cols-4 sm:grid-cols-8 gap-2 pt-2">
               <button type="button" data-delta="-5" class="op-delta-btn py-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-black text-sm">-5</button>
               <button type="button" data-delta="-1" class="op-delta-btn py-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-black text-sm">-1</button>
               <button type="button" data-delta="1" class="op-delta-btn py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-sm">+1</button>
@@ -446,9 +446,15 @@
               <button type="button" data-delta="20" class="op-delta-btn py-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-black text-sm shadow-sm">+20</button>
               <button type="button" data-delta="25" class="op-delta-btn py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-sm">+25</button>
               <button type="button" data-delta="30" class="op-delta-btn py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-black text-sm shadow-sm">+30</button>
-              <button id="btnDeleteLine" type="button" class="hidden col-span-full py-2 rounded-xl border border-rose-300 text-rose-700 font-extrabold text-xs uppercase">Hapus Line Ini</button>
-              <button id="btnResetLine" type="button" class="col-span-3 sm:col-span-2 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs uppercase">Reset Output</button>
-              <button id="btnDeleteLine" type="button" class="hidden col-span-3 sm:col-span-2 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs uppercase shadow-sm">Delete Line</button>
+              <div class="col-span-full flex gap-2">
+                <input id="opManualQty" type="number" inputmode="numeric" placeholder="Ketik jumlah PCS" class="flex-1 min-w-0 px-3 py-3 rounded-xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none text-sm font-black text-[#0c2d57]" />
+                <button id="btnManualAdd" type="button" data-delta="0" class="op-delta-btn px-4 rounded-xl bg-emerald-600 text-white font-extrabold text-xs uppercase">Tambah</button>
+                <button id="btnManualSet" type="button" data-delta="0" class="op-delta-btn px-4 rounded-xl bg-[#0c2d57] text-white font-extrabold text-xs uppercase">Ganti</button>
+              </div>
+              <div class="col-span-full flex gap-2 pt-2 border-t border-slate-100">
+                <button id="btnResetLine" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs uppercase">Reset Output</button>
+                <button id="btnDeleteLine" type="button" class="hidden flex-1 py-2.5 rounded-xl border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 font-extrabold text-xs uppercase">Hapus Line</button>
+              </div>
             </div>
           </div>
 
@@ -2968,7 +2974,20 @@
       document.querySelectorAll('.op-delta-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           if (!confirmPastDateAction('mengubah output tanggal lampau')) return;
-          const delta = Number(btn.dataset.delta);
+          let delta = Number(btn.dataset.delta);
+          const manual = btn.id === 'btnManualAdd' || btn.id === 'btnManualSet';
+          if (manual) {
+            const typed = $('opManualQty').value;
+            if (typed === '') return showToast('Ketik jumlah PCS dulu.');
+            delta = Math.round(Number(typed) || 0);
+            if (btn.id === 'btnManualSet') {
+              const cur = getActiveRecord().lines.find(l => l.name === activeLineName);
+              const hr = selectedInputHour || Math.floor(getActiveHour());
+              delta = Math.max(0, delta) - (Number(cur?.hourlyActuals?.[hr - 1]) || 0);
+            }
+            $('opManualQty').value = '';
+          }
+          if (!delta) return;
           const rec = getActiveRecord();
           const line = rec.lines.find(l => l.name === activeLineName);
           if (!line) return;
@@ -3093,17 +3112,6 @@
       });
 
       // Two-step Reset Confirmation
-      $('btnDeleteLine')?.addEventListener('click', () => {
-        if (currentUser?.role !== 'admin') return;
-        const rec = getActiveRecord();
-        const line = rec.lines.find(l => l.name === activeLineName);
-        if (!line || !confirm(`Hapus ${line.name} pada ${formatDateReadable(activeDate)}? Output hari itu ikut hilang.`)) return;
-        rec.lines = rec.lines.filter(l => l !== line);
-        activeLineName = rec.lines[0]?.name || '';
-        persistState();
-        renderAll();
-      });
-
       $('opLossReason').addEventListener('change', (e) => {
         const line = getActiveRecord().lines.find(l => l.name === activeLineName);
         if (!currentUser || !line || !selectedInputHour) return;
