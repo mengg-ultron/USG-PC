@@ -217,14 +217,14 @@
       <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 flex flex-col gap-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black uppercase tracking-wider text-rose-700">ATTENTION REQUIRED (MINUS FROM TARGET)</h3>
+            <h3 class="text-xs font-black uppercase tracking-wider text-rose-700">TOP 5 LINE PRIORITAS</h3>
             <span id="attCountBadge" class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-black">0</span>
           </div>
           <div id="attentionContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
         </div>
         <div class="glass-card rounded-2xl p-4 flex flex-col gap-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black uppercase tracking-wider text-amber-700">EFFICIENY HOURLY (&lt; 70% Std)</h3>
+            <h3 class="text-xs font-black uppercase tracking-wider text-amber-700">LINE BELUM INPUT</h3>
             <span id="effCountBadge" class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-black">0</span>
           </div>
           <div id="effAttentionContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
@@ -407,6 +407,7 @@
                 <span id="opSelectedHourRange" class="px-2.5 py-0.5 rounded-full bg-[#0c2d57]/10 text-[#0c2d57] text-[10px] font-extrabold tabular-nums">HR 1 · 07:00 - 08:00</span>
               </div>
               <div id="opHourPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+              <label class="flex items-center gap-2 mt-2 text-[10px] font-bold text-slate-500">Alasan loss jam ini<select id="opLossReason" class="flex-1 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"><option value="">Tidak ada</option><option>Mesin rusak</option><option>Tunggu material</option><option>Ganti style</option><option>Absen / MP kurang</option><option>Masalah kualitas</option><option>Lainnya</option></select></label>
             </div>
 
             <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-2">
@@ -1610,7 +1611,39 @@
         return shifts > 0 ? (out / shifts).toFixed(2) : '-';
       }
 
+      // Jam (nomor kolom input) yang sudah lewat tapi belum diisi
+      function missingHours(l) {
+        const wh = Math.floor(Number(l.wh) || 8);
+        let done = wh;
+        if (activeDate === getTodayKey()) {
+          const start = (l.shift === 'siang' ? SHIFT_SIANG_START : 7) + Math.max(1, Math.floor(Number(l.startHr) || 1)) - 1;
+          done = Math.max(0, Math.min(wh, new Date().getHours() - start));
+        } else if (activeDate > getTodayKey()) done = 0;
+        const off = Math.max(1, Math.floor(Number(l.startHr) || 1)) - 1;
+        const slots = normalizeHourlyArray(l.hourlyActuals, l.wh);
+        return slots.slice(0, done).map((v, i) => (v > 0 || l.loss?.[i]) ? 0 : off + i + 1).filter(Boolean);
+      }
+
       function renderDashboard() {
+        renderDashboardBase();
+        const lines = getActiveRecord().lines;
+        const item = (name, sub, right, cls) => `<div class="rounded-xl border p-2.5 flex items-start justify-between gap-2 ${cls}"><div class="min-w-0"><div class="text-xs font-black text-slate-800">${esc(name)}</div><div class="text-[10px] font-bold text-slate-500">${esc(sub)}</div></div><div class="text-xs font-black text-right">${esc(right)}</div></div>`;
+        const behind = lines.map(l => ({ l, m: calcLineMetrics(l, getActiveHour()) }))
+          .filter(x => x.m.variance < 0 && x.m.actual < (Number(x.l.target) || 0))
+          .sort((a, b) => a.m.variance - b.m.variance).slice(0, 5);
+        $('attCountBadge').textContent = behind.length;
+        $('attentionContainer').innerHTML = behind.map(({ l, m }, i) => {
+          const why = [...new Set((l.loss || []).filter(Boolean))].join(', ');
+          return item(`${i + 1}. ${l.name}`, `LL: ${l.leader || '-'} · EFF ${formatEff(m.eff)}${why ? ' · ' + why : ''}`, `${fmt(m.variance)} PCS`, 'bg-rose-50 border-rose-200 text-rose-700');
+        }).join('') || '<div class="text-xs font-bold text-emerald-700">Tidak ada line yang tertinggal.</div>';
+        const missing = lines.map(l => ({ l, h: missingHours(l) })).filter(x => x.h.length);
+        $('effCountBadge').textContent = missing.length;
+        $('effAttentionContainer').innerHTML = missing.map(({ l, h }) =>
+          item(l.name, `LL: ${l.leader || '-'}`, `HR ${h.join(', ')}`, 'bg-amber-50 border-amber-200 text-amber-700')).join('')
+          || '<div class="text-xs font-bold text-emerald-700">Semua jam yang lewat sudah terisi.</div>';
+      }
+
+      function renderDashboardBase() {
         const rec = getActiveRecord();
         const lines = rec.lines;
         const activeHr = getActiveHour();
@@ -2211,6 +2244,8 @@
           selectedInputHour = activeHrNow;
         }
         const slotsArr = normalizeHourlyArray(line.hourlyActuals, line.wh);
+        $('opLossReason').value = line.loss?.[selectedInputHour - 1] || '';
+        $('opLossReason').disabled = !currentUser;
         const selDisplayHr = startHrOffset + selectedInputHour - 1;
         const selRangeEl = $('opSelectedHourRange');
         if (selRangeEl) {
@@ -3015,6 +3050,16 @@
         if (!line || !confirm(`Hapus ${line.name} pada ${formatDateReadable(activeDate)}? Output hari itu ikut hilang.`)) return;
         rec.lines = rec.lines.filter(l => l !== line);
         activeLineName = rec.lines[0]?.name || '';
+        persistState();
+        renderAll();
+      });
+
+      $('opLossReason').addEventListener('change', (e) => {
+        const line = getActiveRecord().lines.find(l => l.name === activeLineName);
+        if (!currentUser || !line || !selectedInputHour) return;
+        const loss = Array.from({ length: 12 }, (_, i) => line.loss?.[i] || '');
+        loss[selectedInputHour - 1] = e.target.value;
+        line.loss = loss;
         persistState();
         renderAll();
       });
