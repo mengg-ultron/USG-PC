@@ -55,8 +55,44 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
+<style>
+  body{background:linear-gradient(160deg,#e0f2fe 0%,#eef2ff 45%,#fdf2f8 100%) fixed !important}
+  .glass-card:has(>#kpiPlan){background:linear-gradient(135deg,#1e3a6e,#3b6fb6) !important;border:0 !important;box-shadow:0 10px 24px -10px #1e3a6e}
+  .glass-card:has(>#kpiPlan) div{color:#fff !important}
+  .glass-card:has(>#kpiPlan)::after{content:"";position:absolute;right:-28px;bottom:-28px;width:96px;height:96px;border-radius:50%;border:14px solid rgba(255,255,255,.14)}
+  .glass-card:has(>#kpiCommit){background:linear-gradient(135deg,#b45309,#f59e0b) !important;border:0 !important;box-shadow:0 10px 24px -10px #b45309}
+  .glass-card:has(>#kpiCommit) div{color:#fff !important}
+  .glass-card:has(>#kpiCommit)::after{content:"";position:absolute;right:-28px;bottom:-28px;width:96px;height:96px;border-radius:50%;border:14px solid rgba(255,255,255,.14)}
+  .glass-card:has(>#kpiActual){background:linear-gradient(135deg,#065f46,#10b981) !important;border:0 !important;box-shadow:0 10px 24px -10px #065f46}
+  .glass-card:has(>#kpiActual) div{color:#fff !important}
+  .glass-card:has(>#kpiActual)::after{content:"";position:absolute;right:-28px;bottom:-28px;width:96px;height:96px;border-radius:50%;border:14px solid rgba(255,255,255,.14)}
+  .glass-card:has(>#kpiGap){background:linear-gradient(135deg,#9f1239,#f43f5e) !important;border:0 !important;box-shadow:0 10px 24px -10px #9f1239}
+  .glass-card:has(>#kpiGap) div{color:#fff !important}
+  .glass-card:has(>#kpiGap)::after{content:"";position:absolute;right:-28px;bottom:-28px;width:96px;height:96px;border-radius:50%;border:14px solid rgba(255,255,255,.14)}
+  .glass-card:has(>#kpiAchievement){background:linear-gradient(135deg,#4338ca,#818cf8) !important;border:0 !important;box-shadow:0 10px 24px -10px #4338ca}
+  .glass-card:has(>#kpiAchievement) div{color:#fff !important}
+  .glass-card:has(>#kpiAchievement)::after{content:"";position:absolute;right:-28px;bottom:-28px;width:96px;height:96px;border-radius:50%;border:14px solid rgba(255,255,255,.14)}
+  .glass-card:has(>#kpiProd){background:linear-gradient(135deg,#0369a1,#22b8e6) !important;border:0 !important;box-shadow:0 10px 24px -10px #0369a1}
+  .glass-card:has(>#kpiProd) div{color:#fff !important}
+  .glass-card:has(>#kpiProd)::after{content:"";position:absolute;right:-28px;bottom:-28px;width:96px;height:96px;border-radius:50%;border:14px solid rgba(255,255,255,.14)}
+  .glass-card:has(>#kpiEfficiency){background:linear-gradient(135deg,#6b21a8,#c084fc) !important;border:0 !important;box-shadow:0 10px 24px -10px #6b21a8}
+  .glass-card:has(>#kpiEfficiency) div{color:#fff !important}
+  .glass-card:has(>#kpiEfficiency)::after{content:"";position:absolute;right:-28px;bottom:-28px;width:96px;height:96px;border-radius:50%;border:14px solid rgba(255,255,255,.14)}
+  .glass-card:has(#attentionContainer){border-top:5px solid #f43f5e !important;background:linear-gradient(180deg,#fff1f2,#fff 90px) !important}
+  .glass-card:has(#effAttentionContainer){border-top:5px solid #f59e0b !important;background:linear-gradient(180deg,#fffbeb,#fff 90px) !important}
+  article[data-line-card].border-t-rose-500{background:linear-gradient(180deg,#ffe4e6,#fff 45%) !important}
+  article[data-line-card].border-t-emerald-500{background:linear-gradient(180deg,#d1fae5,#fff 45%) !important}
+  .mode-tab.text-white{background:linear-gradient(90deg,#1e3a6e,#7c3aed) !important}
+</style>
+<style>
+  #splash{position:fixed;inset:0;z-index:200;background:#fff;display:flex;align-items:center;justify-content:center;animation:splashOut .6s ease 1.8s forwards}
+  #splash img{width:min(86vw,620px);height:auto;animation:splashLogo 1s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes splashLogo{from{opacity:0;transform:translateY(18px) scale(.9)}to{opacity:1;transform:none}}
+  @keyframes splashOut{to{opacity:0;transform:scale(1.08);visibility:hidden}}
+</style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
+  <div id="splash"><img src="splash.png" alt="Busana Apparel Group - Ungaran Sari Garments"></div>
 
   <div class="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-5 flex flex-col gap-5">
 
@@ -161,7 +197,7 @@
       </div>
 
       <!-- KPI Cards -->
-      <section class="grid grid-cols-2 lg:grid-cols-7 gap-3 sm:gap-4">
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
           <div class="kpi-watermark bg-sky-200"></div>
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Daily Plan</div>
