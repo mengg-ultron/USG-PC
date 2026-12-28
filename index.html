@@ -154,13 +154,24 @@
         </div>
       </div>
 
+      <div class="flex flex-wrap items-center gap-2 text-xs font-extrabold text-slate-500">
+        <span>Range:</span><input id="rangeFrom" type="date" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-extrabold text-[#0c2d57] bg-white" /><span>s.d.</span><input id="rangeTo" type="date" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-extrabold text-[#0c2d57] bg-white" />
+        <button id="btnRangeClear" type="button" class="px-3 py-1 rounded-full bg-slate-100">Single</button>
+        <span id="rangeInfo" class="text-amber-700"></span>
+      </div>
+
       <!-- KPI Cards -->
-      <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <section class="grid grid-cols-2 lg:grid-cols-7 gap-3 sm:gap-4">
         <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
           <div class="kpi-watermark bg-sky-200"></div>
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Daily Plan</div>
           <div id="kpiPlan" class="text-3xl sm:text-4xl font-black text-[#0c2d57] tabular-nums mt-2 leading-none">0</div>
           <div class="text-[10px] font-bold text-slate-500 mt-1.5">Total PCS Target</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Total Komitmen</div>
+          <div id="kpiCommit" class="text-3xl sm:text-4xl font-black text-amber-600 tabular-nums mt-2 leading-none">0</div>
+          <div class="text-[10px] font-bold text-slate-500 mt-1.5">PCS Komitmen Output</div>
         </div>
         <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
           <div class="kpi-watermark bg-emerald-200"></div>
@@ -179,6 +190,11 @@
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Achievement</div>
           <div id="kpiAchievement" class="text-3xl sm:text-4xl font-black text-indigo-700 tabular-nums mt-2 leading-none">0%</div>
           <div class="text-[10px] font-bold text-slate-500 mt-1.5">vs Daily Target</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Productivity</div>
+          <div id="kpiProd" class="text-3xl sm:text-4xl font-black text-sky-700 tabular-nums mt-2 leading-none">-</div>
+          <div class="text-[10px] font-bold text-slate-500 mt-1.5">PCS / Mesin Shift</div>
         </div>
         <div class="glass-card rounded-2xl p-4 relative overflow-hidden col-span-2 lg:col-span-1">
           <div class="kpi-watermark bg-amber-200"></div>
@@ -421,7 +437,12 @@
                 <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Line Leader</span><input id="editLeader" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">MP</span><input id="editMp" type="number" min="1" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">SMV</span><input id="editSmv" type="text" inputmode="decimal" placeholder="e.g. 14,5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
-                <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Daily Target (Auto 70%)</span><input id="editTarget" type="number" min="1" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
+                <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mesin Jahit</span><input id="editMc" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mesin Lembur</span><input id="editOtMc" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Jam Lembur</span><input id="editOtHr" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Komitmen Output / Hari</span><input id="editCommit" type="number" min="0" step="any"  class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Target %</span><input id="editPct" type="number" min="0" step="any" value="70" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Daily Target (PCS)</span><input id="editTarget" type="number" min="1" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Work Hours (e.g. 8,5)</span><input id="editWh" type="text" inputmode="decimal" placeholder="e.g. 8.5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mulai Jam Ke-</span><input id="editStartHr" type="text" inputmode="decimal" placeholder="e.g. 1 atau 5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Sampai Jam Ke-</span><input id="editEndHr" type="text" inputmode="decimal" placeholder="e.g. 8 atau 8.5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
@@ -556,8 +577,13 @@
           <span class="text-[10px] font-bold uppercase text-slate-400">SMV</span>
           <input id="setupSmv" type="text" inputmode="decimal" placeholder="e.g. 14.5" class="px-3 py-2 rounded-xl border border-slate-300 font-bold" required />
         </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-[10px] font-bold uppercase text-slate-400">Daily Target (Auto 70%)</span>
+        <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mesin Jahit</span><input id="setupMc" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mesin Lembur</span><input id="setupOtMc" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Jam Lembur</span><input id="setupOtHr" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Komitmen Output / Hari</span><input id="setupCommit" type="number" min="0" step="any"  class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Target %</span><input id="setupPct" type="number" min="0" step="any" value="70" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-1">
+          <span class="text-[10px] font-bold uppercase text-slate-400">Daily Target (PCS)</span>
           <input id="setupTarget" type="number" min="1" class="px-3 py-2 rounded-xl border border-slate-300 font-bold" required />
         </label>
         <label class="flex flex-col gap-1">
@@ -660,6 +686,9 @@
             target: Math.max(0, Number(l.target) || 0),
             wh: Math.min(12, Math.max(0.5, Number(l.wh) || 8)),
             shift: l.shift || 'pagi',
+            commit: Number(l.commit) || 0,
+            pct: Number(l.pct) || 70,
+            mc: Number(l.mc) || 0,
             startHr: Number(l.startHr) || 1,
             endHr: Number(l.endHr) || (Number(l.wh) || 8),
             hourlyActuals: normalizeHourlyArray([], l.wh)
@@ -741,14 +770,14 @@
       }
 
       // Automatic Daily Target = Math.round(((MP * WH * 60) / SMV) * 0.70)
-      function calcAutoDailyTarget(mp, wh, smv) {
+      function calcAutoDailyTarget(mp, wh, smv, pct) {
         const m = Number(mp);
         const h = parseDecimal(wh, NaN);
         const s = parseDecimal(smv, NaN);
         if (!Number.isFinite(m) || !Number.isFinite(h) || !Number.isFinite(s) || m <= 0 || h <= 0 || s <= 0) {
           return null;
         }
-        return Math.round(((m * h * 60) / s) * 0.70);
+        return Math.round(((m * h * 60) / s) * ((parseDecimal(pct, 70) || 70) / 100));
       }
 
       function getTodayKey() {
@@ -1520,6 +1549,67 @@
       }
 
       // ==================== RENDER DASHBOARD ====================
+      // Kartu ringkasan untuk rentang tanggal
+      function renderRangeKpi() {
+        let from = $('rangeFrom').value, to = $('rangeTo').value;
+        $('rangeInfo').textContent = '';
+        if (!from || !to) return;
+        if (from > to) [from, to] = [to, from];
+        const days = Object.keys(recordsByDate).filter(d => d >= from && d <= to);
+        $('kpiProd').textContent = productivityText(days.flatMap(d => recordsByDate[d].lines.some(l => getLineFullDayActual(l) > 0) ? recordsByDate[d].lines : []));
+        let plan = 0, commit = 0, actual = 0, prod = 0, avail = 0, used = 0;
+        days.forEach(d => {
+          const dayLines = recordsByDate[d].lines;
+          if (dayLines.some(l => getLineFullDayActual(l) > 0)) used++;
+          else return; // hari tanpa output tidak dihitung
+          dayLines.forEach(l => {
+            const m = calcLineMetrics(l, d === getTodayKey() ? Math.max(1, new Date().getHours() - 6) : Number(l.wh) || 8);
+            plan += Number(l.target) || 0;
+            commit += Number(l.commit) || 0;
+            actual += m.actual;
+            prod += m.producedMins;
+            avail += m.availableMins;
+          });
+        });
+        const eff = avail > 0 ? Math.min(150, Math.round((prod / avail) * 10000) / 100) : 0;
+        $('kpiPlan').textContent = fmt(plan);
+        $('kpiCommit').textContent = fmt(commit);
+        $('kpiActual').textContent = fmt(actual);
+        $('kpiActualSub').textContent = 'PCS Produced (Range)';
+        $('kpiGap').textContent = fmt(Math.max(0, plan - actual));
+        $('kpiAchievement').textContent = `${plan > 0 ? Math.round((actual / plan) * 100) : 0}%`;
+        $('kpiEfficiency').textContent = formatEff(eff);
+        $('rangeInfo').textContent = `Total ${used} hari kerja`;
+      }
+
+      ['rangeFrom', 'rangeTo'].forEach(id => $(id).addEventListener('change', () => renderDashboard()));
+      $('btnRangeClear').addEventListener('click', () => { $('rangeFrom').value = ''; $('rangeTo').value = ''; renderDashboard(); });
+      // Target % dan Daily Target saling mengikuti
+      ['edit', 'setup'].forEach(pre => {
+        ['Mp', 'Smv', 'Wh', 'Pct'].forEach(k => $(pre + k)?.addEventListener('input', () => {
+          const auto = calcAutoDailyTarget($(pre + 'Mp').value, $(pre + 'Wh').value, $(pre + 'Smv').value, $(pre + 'Pct').value);
+          if (auto !== null) $(pre + 'Target').value = auto;
+        }));
+        $(pre + 'Target')?.addEventListener('input', () => {
+          const full = calcAutoDailyTarget($(pre + 'Mp').value, $(pre + 'Wh').value, $(pre + 'Smv').value, 100);
+          if (full) $(pre + 'Pct').value = Math.round((Number($(pre + 'Target').value) / full) * 1000) / 10;
+        });
+      });
+
+      // Mesin shift = (mesin jahit x jam normal + mesin lembur x jam lembur) / 8
+      function machineShifts(l) {
+        const normal = Math.min(8, Number(l.wh) || 8);
+        return ((Number(l.mc) || 0) * normal + (Number(l.otMc) || 0) * (Number(l.otHr) || 0)) / 8;
+      }
+      function productivityText(list) {
+        let out = 0, shifts = 0;
+        list.forEach(l => {
+          const n = machineShifts(l);
+          if (n > 0) { out += getLineFullDayActual(l); shifts += n; } // line tanpa data mesin tidak dihitung
+        });
+        return shifts > 0 ? (out / shifts).toFixed(2) : '-';
+      }
+
       function renderDashboard() {
         const rec = getActiveRecord();
         const lines = rec.lines;
@@ -1548,11 +1638,14 @@
         $('kpiActualSub').textContent = `PCS Produced (up to HR ${activeHr})`;
         $('kpiGap').textContent = fmt(gap);
         $('kpiAchievement').textContent = `${ach}%`;
+        $('kpiCommit').textContent = fmt(lines.reduce((s, l) => s + (Number(l.commit) || 0), 0));
         const kpiEffEl = $('kpiEfficiency');
         if (kpiEffEl) {
           kpiEffEl.textContent = formatEff(avgEffTop);
           kpiEffEl.className = `text-3xl sm:text-4xl font-black tabular-nums mt-2 leading-none ${avgEffTop < 70 ? 'text-amber-600' : 'text-emerald-700'}`;
         }
+        $('kpiProd').textContent = productivityText(lines);
+        renderRangeKpi();
         $('activeLinesBadge').textContent = `${lines.length} Active Lines`;
         $('hourlyActiveBadge').textContent = `Active: HR ${activeHr}`;
 
@@ -1680,6 +1773,7 @@
                 </div>
                 ${dualRowsHtml}
                 ${mpSmvEffHtml}
+                <div class="text-[10px] font-bold text-slate-500">Productivity: <strong class="text-sky-700">${productivityText(groupLines)}</strong> PCS/mesin shift</div>
                 <div class="flex items-baseline justify-between gap-2 pt-1">
                   <div class="text-2xl font-black text-slate-800 tabular-nums leading-none">
                     ${fmt(actual)} <span class="text-sm font-bold text-slate-400">/ ${fmt(presentTarget)}</span>
@@ -2084,7 +2178,7 @@
         const pct = line.target > 0 ? Math.min(100, Math.round((m.actual / line.target) * 100)) : 0;
 
         $('opLineTitle').textContent = line.name;
-        $('opLineMeta').textContent = `${line.buyer} · ${line.style} · LL: ${line.leader} · MP:${line.mp} · SMV:${line.smv} · EFF:${formatEff(m.eff)}`;
+        $('opLineMeta').textContent = `${line.buyer} · ${line.style} · LL: ${line.leader} · MP:${line.mp} · SMV:${line.smv} · EFF:${formatEff(m.eff)} · PROD:${productivityText([line])}`;
         const opStatusBadge = $('opStatusBadge');
         if (opStatusBadge) {
           opStatusBadge.textContent = lineStatus(m.actual, Number(line.target) || 0, m.variance).text;
@@ -2167,6 +2261,11 @@
           ['editMp', line.mp],
           ['editSmv', line.smv],
           ['editTarget', line.target],
+          ['editCommit', line.commit || 0],
+          ['editMc', line.mc || 0],
+          ['editOtMc', line.otMc || 0],
+          ['editOtHr', line.otHr || 0],
+          ['editPct', line.pct || 70],
           ['editWh', line.wh],
           ['editStartHr', line.startHr ?? 1],
           ['editEndHr', line.endHr ?? line.wh ?? 8]
@@ -2308,6 +2407,9 @@
         if ($('setupWh')) $('setupWh').value = 8;
         const autoTarget = calcAutoDailyTarget(25, 8, 12);
         if ($('setupTarget')) $('setupTarget').value = autoTarget ?? 400;
+        if ($('setupPct')) $('setupPct').value = 70;
+        if ($('setupCommit')) $('setupCommit').value = '';
+        ['setupMc', 'setupOtMc', 'setupOtHr'].forEach(id => { if ($(id)) $(id).value = ''; });
         const m = $('firstLoginSetupModal');
         m?.classList.remove('hidden');
         m?.classList.add('flex');
@@ -2719,8 +2821,8 @@
         const totalMp = Math.max(2, Number(line.mp) || 2);
         const mpA = Math.ceil(totalMp / 2);
         const mpB = Math.max(1, totalMp - mpA);
-        const targetA = calcAutoDailyTarget(mpA, line.wh, line.smv) ?? Math.max(1, Math.round((Number(line.target) || 0) / 2));
-        const targetB = calcAutoDailyTarget(mpB, line.wh, line.smv) ?? Math.max(1, (Number(line.target) || 0) - targetA);
+        const targetA = calcAutoDailyTarget(mpA, line.wh, line.smv, line.pct) ?? Math.max(1, Math.round((Number(line.target) || 0) / 2));
+        const targetB = calcAutoDailyTarget(mpB, line.wh, line.smv, line.pct) ?? Math.max(1, (Number(line.target) || 0) - targetA);
 
         // 1. Ubah line aktif menjadi sub-line A dengan output tetap aman
         line.name = lineAName;
@@ -2741,7 +2843,7 @@
           leader: line.leader,
           mp: mpB,
           smv: line.smv,
-          target: calcAutoDailyTarget(mpB, bWh, line.smv) ?? targetB,
+          target: calcAutoDailyTarget(mpB, bWh, line.smv, line.pct) ?? targetB,
           wh: bWh,
           shift: line.shift || 'pagi',
           startHr: bStartHr,
@@ -2816,7 +2918,7 @@
       ['editMp', 'editWh', 'editSmv'].forEach(id => {
         $(id)?.addEventListener('input', () => {
           if (!isEditingLineInfo) return;
-          const auto = calcAutoDailyTarget($('editMp')?.value, $('editWh')?.value, $('editSmv')?.value);
+          const auto = calcAutoDailyTarget($('editMp')?.value, $('editWh')?.value, $('editSmv')?.value, $('editPct')?.value);
           if (auto !== null && $('editTarget')) {
             $('editTarget').value = auto;
           }
@@ -2833,7 +2935,7 @@
             const rawDur = (sHr % 1 === 0 && eHr % 1 === 0) ? (eHr - sHr + 1) : (eHr - sHr);
             const dur = Math.max(0.5, Math.min(12, Math.round(rawDur * 10) / 10));
             if ($('editWh')) $('editWh').value = dur;
-            const auto = calcAutoDailyTarget($('editMp')?.value, dur, $('editSmv')?.value);
+            const auto = calcAutoDailyTarget($('editMp')?.value, dur, $('editSmv')?.value, $('editPct')?.value);
             if (auto !== null && $('editTarget')) $('editTarget').value = auto;
           }
         });
@@ -2869,6 +2971,11 @@
         const nextLeader = ($('editLeader')?.value || '').trim();
         const parsedMp = parseInt($('editMp')?.value, 10);
         const parsedTarget = parseInt($('editTarget')?.value, 10);
+        line.commit = Math.max(0, parseInt($('editCommit')?.value, 10) || 0);
+        line.pct = parseDecimal($('editPct')?.value, 70) || 70;
+        line.mc = Math.max(0, parseDecimal($('editMc')?.value, 0) || 0);
+        line.otMc = Math.max(0, parseDecimal($('editOtMc')?.value, 0) || 0);
+        line.otHr = Math.max(0, parseDecimal($('editOtHr')?.value, 0) || 0);
         const parsedSmv = parseDecimal($('editSmv')?.value, line.smv);
         const parsedWh = parseDecimal($('editWh')?.value, line.wh);
         const parsedStartHr = parseDecimal($('editStartHr')?.value, line.startHr || 1);
@@ -3076,7 +3183,9 @@
         const mp = Math.max(1, parseInt($('setupMp')?.value, 10) || 25);
         const smv = Math.max(0.1, parseDecimal($('setupSmv')?.value, 12));
         const wh = Math.min(12, Math.max(0.5, parseDecimal($('setupWh')?.value, 8)));
-        const fallbackTarget = calcAutoDailyTarget(mp, wh, smv) ?? 400;
+        const pct = parseDecimal($('setupPct')?.value, 70) || 70;
+        const commit = Math.max(0, parseInt($('setupCommit')?.value, 10) || 0);
+        const fallbackTarget = calcAutoDailyTarget(mp, wh, smv, pct) ?? 400;
         const target = Math.max(1, parseInt($('setupTarget')?.value, 10) || fallbackTarget);
 
         if (isNewLine) {
@@ -3085,6 +3194,11 @@
             buyer,
             style,
             leader,
+            commit,
+            pct,
+            mc: Math.max(0, parseDecimal($('setupMc')?.value, 0) || 0),
+            otMc: Math.max(0, parseDecimal($('setupOtMc')?.value, 0) || 0),
+            otHr: Math.max(0, parseDecimal($('setupOtHr')?.value, 0) || 0),
             shift: $('setupShift')?.value || 'pagi',
             mp,
             smv,
@@ -3098,6 +3212,11 @@
           line.style = style;
           line.leader = leader;
           line.shift = $('setupShift')?.value || 'pagi';
+          line.commit = commit;
+          line.pct = pct;
+          line.mc = Math.max(0, parseDecimal($('setupMc')?.value, 0) || 0);
+        line.otMc = Math.max(0, parseDecimal($('setupOtMc')?.value, 0) || 0);
+        line.otHr = Math.max(0, parseDecimal($('setupOtHr')?.value, 0) || 0);
           line.mp = mp;
           line.smv = smv;
           line.target = target;
