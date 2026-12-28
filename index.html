@@ -152,10 +152,15 @@
     <main id="dashboardView" class="flex flex-col gap-5">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Tanggal Data</span>
+          <div class="inline-flex p-1 rounded-full bg-white shadow-sm border border-slate-200">
+            <button id="btnRangeClear" type="button" class="seg px-3 py-1.5 rounded-full text-[11px] font-extrabold transition">Harian</button>
+            <button id="btnModeRange" type="button" class="seg px-3 py-1.5 rounded-full text-[11px] font-extrabold transition">Rentang</button>
+          </div>
+          <div id="singlePill" class="inline-flex items-center px-3.5 py-2 rounded-full bg-white border border-slate-200 shadow-sm">
             <input id="dashDatePicker" type="date" class="text-xs font-extrabold text-[#0c2d57] bg-transparent focus:outline-none cursor-pointer" />
           </div>
+          <div id="rangePill" class="hidden items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-slate-200 shadow-sm"><input id="rangeFrom" type="date" class="text-xs font-extrabold text-[#0c2d57] bg-transparent focus:outline-none" /><span class="text-slate-400 font-black">→</span><input id="rangeTo" type="date" class="text-xs font-extrabold text-[#0c2d57] bg-transparent focus:outline-none" /></div>
+          <span id="rangeInfo" class="text-[11px] font-extrabold text-amber-700"></span>
           <button id="btnDashToday" type="button" class="px-3.5 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c2d57] text-[11px] font-extrabold uppercase tracking-wider transition active:scale-95">Today</button>
           <span id="dashDateStatusBadge" class="hidden px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold uppercase tracking-wider">Arsip Tanggal</span>
         </div>
@@ -189,12 +194,6 @@
             </div>
           </div>
         </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 text-xs font-extrabold text-slate-500">
-        <span>Range:</span><input id="rangeFrom" type="date" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-extrabold text-[#0c2d57] bg-white" /><span>s.d.</span><input id="rangeTo" type="date" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-extrabold text-[#0c2d57] bg-white" />
-        <button id="btnRangeClear" type="button" class="px-3 py-1 rounded-full bg-slate-100">Single</button>
-        <span id="rangeInfo" class="text-amber-700"></span>
       </div>
 
       <!-- KPI Cards -->
@@ -1611,7 +1610,21 @@
       }
 
       ['rangeFrom', 'rangeTo'].forEach(id => $(id).addEventListener('change', () => renderDashboard()));
-      $('btnRangeClear').addEventListener('click', () => { $('rangeFrom').value = ''; $('rangeTo').value = ''; renderDashboard(); });
+      function setRangeMode(on) {
+        $('rangeFrom').value = on ? activeDate : '';
+        $('rangeTo').value = on ? activeDate : '';
+        $('rangePill').classList.toggle('hidden', !on);
+        $('rangePill').classList.toggle('inline-flex', on);
+        $('singlePill').classList.toggle('hidden', on);
+        $('btnDashToday').classList.toggle('hidden', on);
+        [['btnRangeClear', !on], ['btnModeRange', on]].forEach(([id, active]) => {
+          $(id).style.background = active ? '#0c2d57' : 'transparent';
+          $(id).style.color = active ? '#fff' : '#64748b';
+        });
+      }
+      setRangeMode(false);
+      $('btnRangeClear').addEventListener('click', () => { setRangeMode(false); renderDashboard(); });
+      $('btnModeRange').addEventListener('click', () => { setRangeMode(true); renderDashboard(); });
       // Target % dan Daily Target saling mengikuti
       ['edit', 'setup'].forEach(pre => {
         ['Mp', 'Smv', 'Wh', 'Pct'].forEach(k => $(pre + k)?.addEventListener('input', () => {
@@ -1652,7 +1665,13 @@
       }
 
       function renderQuickLogin() {
-        $('quickLoginList').innerHTML = accounts.map(a => `<button type="button" data-quick-login="${esc(a.username)}" class="py-2 px-2.5 rounded-xl border text-[11px] font-extrabold ${a.role === 'admin' ? 'col-span-2 bg-indigo-50 border-indigo-200 text-indigo-800' : 'bg-sky-50 border-sky-200 text-[#0c2d57]'}">${esc(a.assignedLine ? a.assignedLine + ' · ' + a.name : a.name)}</button>`).join('');
+        $('quickLoginList').innerHTML = accounts.map(a => {
+          const admin = a.role === 'admin';
+          return `<button type="button" data-quick-login="${esc(a.username)}" class="flex items-center gap-2.5 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition text-left min-w-0">
+            <span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-sm font-black text-white" style="background:linear-gradient(135deg,${admin ? '#4338ca,#a855f7' : '#0369a1,#10b981'})">${esc(String(a.name || '?').charAt(0).toUpperCase())}</span>
+            <span class="min-w-0"><span class="block text-xs font-black text-[#0c2d57] truncate">${esc(a.name)}</span><span class="block text-[10px] font-bold text-slate-400 truncate">${admin ? 'Admin' : esc(a.assignedLine || 'Line Leader')}</span></span>
+          </button>`;
+        }).join('');
       }
 
       function renderDashboard() {
