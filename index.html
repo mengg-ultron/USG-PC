@@ -91,6 +91,20 @@
   @keyframes splashLogo{from{opacity:0;transform:translateY(18px) scale(.9)}to{opacity:1;transform:none}}
   @keyframes splashOut{to{opacity:0;transform:scale(1.08);visibility:hidden}}
 </style>
+<style>
+  #rangeInfo:empty{display:none}
+  @media (max-width:640px){
+    #dashBar{flex-direction:column;align-items:stretch}
+    #dashBar>div:first-child{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+    #dashBar>div:first-child>div:first-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}
+    #singlePill{justify-content:center}
+    #rangePill{grid-column:1/-1;justify-content:center}
+    #rangeInfo,#dashDateStatusBadge{grid-column:1/-1;text-align:center}
+    #dashBar>div:last-child>div{width:100%}
+    #btnDashExport{width:100%;justify-content:center;padding-top:.7rem;padding-bottom:.7rem}
+    #exportMenu{left:0;right:0;width:auto}
+  }
+</style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash"><img src="splash.png" alt="Busana Apparel Group - Ungaran Sari Garments"></div>
@@ -150,7 +164,7 @@
 
     <!-- ==================== TAB 1: MAIN DASHBOARD ==================== -->
     <main id="dashboardView" class="flex flex-col gap-5">
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div id="dashBar" class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex p-1 rounded-full bg-white shadow-sm border border-slate-200">
             <button id="btnRangeClear" type="button" class="seg px-3 py-1.5 rounded-full text-[11px] font-extrabold transition">Harian</button>
@@ -236,7 +250,7 @@
           <div class="kpi-watermark bg-amber-200"></div>
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Overall Efficiency</div>
           <div id="kpiEfficiency" class="text-3xl sm:text-4xl font-black text-emerald-700 tabular-nums mt-2 leading-none">0%</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">Weighted Avg (Std 70%)</div>
+          <div class="text-[10px] font-bold text-slate-500 mt-1.5">Weighted Avg (Std 80%)</div>
         </div>
       </section>
 
@@ -285,8 +299,8 @@
             <div>
               <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">All Lines Performance</h3>
               <div class="flex flex-wrap items-center gap-3 text-[10px] font-bold text-slate-500 mt-0.5">
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> EFF &ge; 70%</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> EFF &lt; 70%</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> EFF &ge; 80%</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> EFF &lt; 80%</span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-slate-300"></span> Target</span>
               </div>
             </div>
@@ -308,7 +322,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Efficiency Dashboard</h3>
-            <p id="effDashSubtitle" class="text-[11px] font-semibold text-slate-500">Weighted Average (Total Produced Mins &divide; Total Available Mins) &middot; Standard 70%</p>
+            <p id="effDashSubtitle" class="text-[11px] font-semibold text-slate-500">Weighted Average (Total Produced Mins &divide; Total Available Mins) &middot; Standard 80%</p>
           </div>
           <div class="inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200 self-start sm:self-auto">
             <button type="button" data-eff-period="daily" class="eff-period-btn px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider">Daily</button>
@@ -1731,7 +1745,7 @@
         const kpiEffEl = $('kpiEfficiency');
         if (kpiEffEl) {
           kpiEffEl.textContent = formatEff(avgEffTop);
-          kpiEffEl.className = `text-3xl sm:text-4xl font-black tabular-nums mt-2 leading-none ${avgEffTop < 70 ? 'text-amber-600' : 'text-emerald-700'}`;
+          kpiEffEl.className = `text-3xl sm:text-4xl font-black tabular-nums mt-2 leading-none ${avgEffTop < 80 ? 'text-amber-600' : 'text-emerald-700'}`;
         }
         $('kpiProd').textContent = productivityText(lines);
         renderRangeKpi();
@@ -1832,16 +1846,16 @@
                   <span class="font-semibold truncate">LL: <strong class="text-slate-800">${esc(leaderName)}</strong></span>
                   <div class="text-[10px] font-bold shrink-0">
                     <span class="text-slate-400 uppercase">EFF (Total):</span>
-                    <span class="font-black tabular-nums ${eff < 70 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(eff)}</span>
+                    <span class="font-black tabular-nums ${eff < 80 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(eff)}</span>
                   </div>
                 </div>`
               : `<div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span class="font-semibold truncate">LL: <strong class="text-slate-800">${esc(leaderName)}</strong></span>
-                  <span class="font-bold tabular-nums whitespace-nowrap">MP:${totalMp} &middot; SMV:${smvText} &middot; <span class="${eff < 70 ? 'text-amber-600' : 'text-emerald-700'}">EFF:${formatEff(eff)}</span></span>
+                  <span class="font-bold tabular-nums whitespace-nowrap">MP:${totalMp} &middot; SMV:${smvText} &middot; <span class="${eff < 80 ? 'text-amber-600' : 'text-emerald-700'}">EFF:${formatEff(eff)}</span></span>
                 </div>`;
 
             if (isBehind) behindList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
-            if (eff < 70) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
+            if (eff < 80) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
 
             return `
               <article data-line-card="${esc(groupName)}" class="glass-card rounded-2xl p-4 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition border-t-[4px] ${isBehind ? 'border-t-rose-500' : 'border-t-emerald-500'} flex flex-col gap-2.5">
@@ -1917,7 +1931,7 @@
         $('effCountBadge').textContent = lowEffList.length;
         const effEl = $('effAttentionContainer');
         effEl.innerHTML = lowEffList.length === 0
-          ? `<div class="col-span-full text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">No lines below 70% efficiency.</div>`
+          ? `<div class="col-span-full text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">No lines below 80% efficiency.</div>`
           : lowEffList.map(l => `
               <div data-eff-line="${esc(l.name)}" class="cursor-pointer rounded-xl bg-amber-50/80 border border-amber-200 p-3 flex items-center justify-between hover:bg-amber-100/70 transition">
                 <div>
@@ -2028,7 +2042,7 @@
                 const actualPct = Math.max(4, Math.round((d.actual / maxVal) * 100));
                 return `
                   <div class="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer" data-dash-perf-line="${esc(d.name)}" title="Click to view ${esc(d.name)} chart">
-                    <span class="mb-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black tabular-nums ${d.eff < 70 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${formatEff(d.eff)}</span>
+                    <span class="mb-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black tabular-nums ${d.eff < 80 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${formatEff(d.eff)}</span>
                     <div class="w-full flex items-end justify-center gap-0.5 sm:gap-1 h-[80%]">
                       <div class="w-1/2 max-w-[26px] flex flex-col items-center justify-end h-full">
                         <span class="text-[8px] sm:text-[9px] font-bold text-slate-500 tabular-nums leading-none mb-1">${fmt(d.target)}</span>
@@ -2065,7 +2079,7 @@
         });
         const effPeriodLabel = effPeriod === 'weekly' ? 'Weekly (7 Days)' : effPeriod === 'monthly' ? 'Monthly' : 'Daily';
         if ($('effDashSubtitle')) {
-          $('effDashSubtitle').textContent = `${effPeriodLabel} · Weighted Average (Total Produced Mins ÷ Total Available Mins) · Standard 70%`;
+          $('effDashSubtitle').textContent = `${effPeriodLabel} · Weighted Average (Total Produced Mins ÷ Total Available Mins) · Standard 80%`;
         }
 
         const effAgg = aggregateLinesForPeriod(effPeriod);
@@ -2079,16 +2093,16 @@
         const sorted = [...effAgg].sort((a, b) => b.eff - a.eff);
         const topLine = sorted[0];
         const lowLine = sorted[sorted.length - 1];
-        const onStdCount = effAgg.filter(d => d.eff >= 70).length;
+        const onStdCount = effAgg.filter(d => d.eff >= 80).length;
 
         $('effDashKpis').innerHTML = `
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center">
             <div class="text-[10px] font-bold uppercase text-slate-400">Overall Efficiency</div>
-            <div class="text-2xl font-black tabular-nums ${avgEff < 70 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(avgEff)}</div>
+            <div class="text-2xl font-black tabular-nums ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(avgEff)}</div>
             <div class="text-[9px] font-bold text-slate-400 mt-0.5 tabular-nums">${fmt(Math.round(totalProducedMins))} / ${fmt(Math.round(totalAvailableMins))} mins</div>
           </div>
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center">
-            <div class="text-[10px] font-bold uppercase text-slate-400">Meeting 70% Std</div>
+            <div class="text-[10px] font-bold uppercase text-slate-400">Meeting 80% Std</div>
             <div class="text-2xl font-black text-[#0c2d57] tabular-nums">${onStdCount} / ${effAgg.length}</div>
             <div class="text-[9px] font-bold text-slate-400 mt-0.5">${effPeriodLabel}</div>
           </div>
@@ -2109,14 +2123,14 @@
           effDashChart.innerHTML = `<div class="h-56 flex items-center justify-center text-xs font-bold text-slate-400 border-b-2 border-slate-200">No efficiency records yet.</div>`;
         } else {
           const maxEff = Math.max(100, ...sorted.map(d => d.eff));
-          const stdPct = Math.min(100, Math.round((70 / maxEff) * 100));
+          const stdPct = Math.min(100, Math.round((80 / maxEff) * 100));
           effDashChart.innerHTML = `
             <div class="relative h-56 flex items-end justify-between gap-2 sm:gap-4 px-2 border-b-2 border-slate-300">
               <div class="absolute left-0 right-0 border-t-2 border-dashed border-amber-500/80 z-10 pointer-events-none" style="bottom:${stdPct}%">
-                <span class="absolute -top-5 right-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">Target: 70%</span>
+                <span class="absolute -top-5 right-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">Target: 80%</span>
               </div>
               ${sorted.map(d => {
-                const isLow = d.eff < 70;
+                const isLow = d.eff < 80;
                 const hPct = Math.max(4, Math.round((d.eff / maxEff) * 100));
                 return `
                   <div class="flex-1 flex flex-col items-center justify-end h-full relative z-20 cursor-pointer group" data-eff-bar="${esc(d.name)}">
@@ -2557,7 +2571,7 @@
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Total Target</div><div class="text-lg font-black text-slate-800 tabular-nums">${fmt(totalPlan)}</div></div>
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Total Actual</div><div class="text-lg font-black text-[#0c2d57] tabular-nums">${fmt(totalAct)}</div></div>
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Achievement</div><div class="text-lg font-black text-emerald-700 tabular-nums">${ach}%</div></div>
-            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-lg font-black ${avgEff < 70 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-lg font-black ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
           `;
 
           if (!data.length) {
@@ -2618,7 +2632,7 @@
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${lineStatus(dmM.actual, Number(dm.target) || 0, dmM.variance).cls}">${lineStatus(dmM.actual, Number(dm.target) || 0, dmM.variance).text}</span>
                   </div>
                   <div class="flex flex-col gap-0.5 text-[11px] font-semibold text-slate-600">
-                    <div>MP: <strong>${dm.mp}</strong> &middot; SMV: <strong>${dm.smv}</strong> &middot; EFF: <strong class="${dmM.eff < 70 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(dmM.eff)}</strong></div>
+                    <div>MP: <strong>${dm.mp}</strong> &middot; SMV: <strong>${dm.smv}</strong> &middot; EFF: <strong class="${dmM.eff < 80 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(dmM.eff)}</strong></div>
                     <div class="text-[10px] font-bold text-[#0c2d57]">Jam: ${dmRangeTxt}</div>
                   </div>
                   <div class="flex items-baseline justify-between pt-1">
@@ -2651,7 +2665,7 @@
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Total Actual / Tgt</div><div class="text-base sm:text-lg font-black text-slate-800 tabular-nums">${fmt(totalAct)} / ${fmt(totalPresentTgt)}</div></div>
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Daily Target (A+B)</div><div class="text-base sm:text-lg font-black text-[#0c2d57] tabular-nums">${fmt(totalDailyTgt)}</div></div>
               <div class="rounded-xl ${isBehindTotal ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'} border p-2.5 text-center"><div class="text-[10px] font-bold uppercase opacity-75">Total Variance</div><div class="text-base sm:text-lg font-black tabular-nums">${isBehindTotal ? fmt(totalVar) : '+' + fmt(totalVar)}</div></div>
-              <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-base sm:text-lg font-black ${avgEff < 70 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-base sm:text-lg font-black ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
             `;
 
             chartEl.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${memberCards}</div>`;
@@ -2677,7 +2691,7 @@
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Actual / Target</div><div class="text-base sm:text-lg font-black text-slate-800 tabular-nums">${fmt(m.actual)} / ${fmt(m.presentTarget)}</div></div>
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Target / Hr</div><div class="text-base sm:text-lg font-black text-[#0c2d57] tabular-nums">${fmt(m.perHour)}</div></div>
             <div class="rounded-xl ${isBehind ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'} border p-2.5 text-center"><div class="text-[10px] font-bold uppercase opacity-75">Variance</div><div class="text-base sm:text-lg font-black tabular-nums">${isBehind ? fmt(m.variance) : '+' + fmt(m.variance)}</div></div>
-            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Efficiency</div><div class="text-base sm:text-lg font-black ${m.eff < 70 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(m.eff)}</div></div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Efficiency</div><div class="text-base sm:text-lg font-black ${m.eff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(m.eff)}</div></div>
           `;
 
           const maxVal = Math.max(m.exactPerHour * 1.25, ...m.slots, 10);
