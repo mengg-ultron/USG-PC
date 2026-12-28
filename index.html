@@ -55,9 +55,6 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
-  <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0c2d57">
-  <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
 
@@ -405,6 +402,7 @@
               <button type="button" data-delta="20" class="op-delta-btn py-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-black text-sm shadow-sm">+20</button>
               <button type="button" data-delta="25" class="op-delta-btn py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-sm">+25</button>
               <button type="button" data-delta="30" class="op-delta-btn py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-black text-sm shadow-sm">+30</button>
+              <button id="btnDeleteLine" type="button" class="hidden col-span-full py-2 rounded-xl border border-rose-300 text-rose-700 font-extrabold text-xs uppercase">Hapus Line Ini</button>
               <button id="btnResetLine" type="button" class="col-span-3 sm:col-span-2 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs uppercase">Reset Output</button>
               <button id="btnDeleteLine" type="button" class="hidden col-span-3 sm:col-span-2 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs uppercase shadow-sm">Delete Line</button>
             </div>
@@ -419,6 +417,7 @@
               <div class="grid grid-cols-2 gap-2 text-xs">
                 <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Buyer</span><input id="editBuyer" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Style</span><input id="editStyle" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
+                <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Shift</span><select id="editShift" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold"><option value="pagi">Masuk Pagi</option><option value="siang">Masuk Siang</option></select></label>
                 <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Line Leader</span><input id="editLeader" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">MP</span><input id="editMp" type="number" min="1" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">SMV</span><input id="editSmv" type="text" inputmode="decimal" placeholder="e.g. 14,5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
@@ -540,6 +539,7 @@
           <span class="text-[10px] font-bold uppercase text-slate-400">Line Leader</span>
           <input id="setupLeader" type="text" placeholder="e.g. Rina Wati" class="px-3 py-2 rounded-xl border border-slate-300 font-bold" />
         </label>
+        <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold uppercase text-slate-400">Shift</span><select id="setupShift" class="px-3 py-2 rounded-xl border border-slate-300 font-bold"><option value="pagi">Masuk Pagi</option><option value="siang">Masuk Siang</option></select></label>
         <label class="col-span-2 flex flex-col gap-1">
           <span class="text-[10px] font-bold uppercase text-slate-400">Buyer</span>
           <input id="setupBuyer" type="text" placeholder="e.g. H&amp;M" class="px-3 py-2 rounded-xl border border-slate-300 font-bold" required />
@@ -659,6 +659,7 @@
             smv: Math.max(0.1, Number(l.smv) || 1),
             target: Math.max(0, Number(l.target) || 0),
             wh: Math.min(12, Math.max(0.5, Number(l.wh) || 8)),
+            shift: l.shift || 'pagi',
             startHr: Number(l.startHr) || 1,
             endHr: Number(l.endHr) || (Number(l.wh) || 8),
             hourlyActuals: normalizeHourlyArray([], l.wh)
@@ -937,6 +938,7 @@
           const key = r.work_date + '|' + r.name;
           const line = { ...r.info, name: r.name, hourlyActuals: r.hours.map(Number) };
           const parts = lineParts(line), old = base.rows[key];
+          if (r.deleted && !recordsByDate[r.work_date]) recordsByDate[r.work_date] = { lines: [], logs: [] };
           if (r.deleted ? !old : old && stable(old.info) === stable(parts.info) && String(old.hours) === String(parts.hours)) return;
           changed = true;
           const rec = recordsByDate[r.work_date] || (recordsByDate[r.work_date] = { lines: [], logs: [] });
@@ -1102,36 +1104,40 @@
         return Math.min(Math.min(12, maxWh), Math.max(1, h - 6));
       }
 
+      const SHIFT_SIANG_START = 15; // jam mulai shift siang
+      const shiftOffset = (line) => line?.shift === 'siang' ? SHIFT_SIANG_START - 7 : 0;
+      function lineStatus(actual, target, variance) {
+        if (target > 0 && actual >= target) return { text: 'Complete', cls: 'bg-emerald-100 text-emerald-700' };
+        if (variance < 0) return { text: 'Attention', cls: 'bg-rose-100 text-rose-700' };
+        return { text: 'On Progress', cls: 'bg-sky-100 text-sky-700' };
+      }
+
       function calcLineMetrics(line, hrOverride) {
         const wh = Math.max(0.5, Number(line.wh) || 8);
         const startHr = Math.max(1, Number(line.startHr) || 1);
         const endHr = Number(line.endHr) || (startHr + wh - 1);
-        const hrLimit = hrOverride !== undefined ? hrOverride : getActiveHour();
-        const elapsedHr = startHr > 1
+        let hrLimit = hrOverride !== undefined ? hrOverride : getActiveHour();
+        const siangToday = line.shift === 'siang' && activeDate === getTodayKey();
+        if (siangToday) hrLimit = Math.max(0, new Date().getHours() - SHIFT_SIANG_START + 1);
+        let elapsedHr = siangToday && hrLimit === 0 ? 0 : startHr > 1
           ? Math.max(0, Math.min(wh, Math.min(hrLimit, endHr) - startHr + 1))
           : Math.min(wh, Math.max(0.5, Number(hrLimit) || 1));
+        // Jam yang sudah diisi ikut dihitung sebagai jam berjalan
+        const slots = normalizeHourlyArray(line.hourlyActuals, wh);
+        const lastFilled = slots.reduce((last, v, i) => v > 0 ? i + 1 : last, 0);
+        if (startHr === 1) elapsedHr = Math.max(elapsedHr, Math.min(wh, lastFilled));
         const hr = elapsedHr;
         const exactPerHour = (Number(line.target) || 0) / wh;
         const perHour = Math.round(exactPerHour);
         const presentTarget = Math.min(Number(line.target) || 0, Math.round(exactPerHour * hr));
-        const slots = normalizeHourlyArray(line.hourlyActuals, wh);
-        const fullSlots = Math.floor(hr);
-        const frac = hr - fullSlots;
-        let actual = 0;
-        if (startHr > 1) {
-          // Untuk sub-line hasil pecah line (startHr > 1), jumlahkan seluruh output yang sudah diinput
-          actual = slots.reduce((s, v) => s + (Number(v) || 0), 0);
-        } else {
-          for (let i = 0; i < Math.min(fullSlots, slots.length); i++) actual += slots[i];
-          if (frac > 0 && fullSlots < slots.length) actual += Math.round(slots[fullSlots] * frac);
-        }
+        const actual = slots.reduce((s, v) => s + (Number(v) || 0), 0);
 
         const mp = Math.max(1, Number(line.mp) || 1);
         const smv = Math.max(0.1, Number(line.smv) || 1);
         const producedMins = actual * smv;
         // Perbaikan IE: Jika sub-line mulai di tengah hari dan belum berjalan (elapsedHr = 0),
         // availableMins = 0 (kecuali jika sudah ada output yang diinput lebih awal).
-        const effHrForAvail = startHr > 1 ? (hr > 0 ? hr : (actual > 0 ? 1 : 0)) : Math.max(0.5, hr);
+        const effHrForAvail = hr > 0 ? Math.max(0.5, hr) : (actual > 0 ? 1 : 0);
         const availableMins = mp * effHrForAvail * 60;
         const eff = availableMins > 0 ? Math.min(150, Math.round((producedMins / availableMins) * 10000) / 100) : 0;
         const variance = actual - presentTarget;
@@ -1603,6 +1609,8 @@
             const isBehind = variance < 0;
             const perHour = maxWh > 0 ? Math.round(dailyTarget / maxWh) : 0;
             const pctOfPresent = presentTarget > 0 ? Math.min(100, Math.round((actual / presentTarget) * 100)) : 0;
+            const allDone = groupLines.every(gl => Number(gl.target) > 0 && calcLineMetrics(gl, activeHr).actual >= Number(gl.target));
+            const cardStatus = lineStatus(allDone ? dailyTarget : Math.min(actual, dailyTarget - 1), dailyTarget, variance);
             const combinedMeta = { actual, presentTarget, eff, variance, perHour, wh: maxWh, hr: maxHr };
 
             const primaryBuyer = [...new Set(groupLines.map(x => x.buyer).filter(Boolean))].join(' / ');
@@ -1622,12 +1630,15 @@
               ? `<div class="flex flex-col gap-1">
                   ${groupLines.map(gl => {
                     const partLabel = getLineBaseInfo(gl.name).part || gl.name;
-                    const rangeTxt = (gl.startHr && gl.endHr) ? `J${gl.startHr}-${gl.endHr}` : `${Number(gl.wh) || 8}H`;
+                    const pm = calcLineMetrics(gl, activeHr);
+                    const st = lineStatus(pm.actual, Number(gl.target) || 0, pm.variance);
+                    const rangeTxt = `Shift ${gl.shift === 'siang' ? 'Siang' : 'Pagi'} · ${fmt(pm.actual)}/${fmt(gl.target)} PCS`;
                     return `<div class="flex items-start justify-between gap-2 text-[10px]">
                       <p class="font-bold text-slate-500 truncate min-w-0"><span class="text-[#0c2d57] font-extrabold">${esc(partLabel)}:</span> ${esc(gl.buyer)} &middot; ${esc(gl.style)}</p>
                       <div class="text-right shrink-0 leading-tight">
                         <div class="font-bold tabular-nums text-slate-600 whitespace-nowrap">MP:${gl.mp} &middot; SMV:${gl.smv}</div>
                         <div class="text-[9px] font-extrabold tabular-nums text-[#0c2d57]">${rangeTxt}</div>
+                        <span class="inline-block px-1.5 rounded-full text-[9px] font-extrabold uppercase ${st.cls}">${st.text}</span>
                       </div>
                     </div>`;
                   }).join('')}
@@ -1661,8 +1672,8 @@
                     ${buyerStyleHtml}
                   </div>
                   <div class="text-right shrink-0">
-                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${isBehind ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
-                      ${isBehind ? 'Attention' : 'Complete'}
+                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${cardStatus.cls}">
+                      ${cardStatus.text}
                     </span>
                     ${isDualGroup ? '' : `<div class="text-[10px] font-bold text-slate-400 mt-1">${maxWh} HRS</div>`}
                   </div>
@@ -1978,6 +1989,7 @@
           : `Assigned: ${currentUser.assignedLine || 'Not assigned yet'} · Date ${formatDateReadable(activeDate)}`;
         $('btnOpenAccounts')?.classList.toggle('hidden', !isAdmin);
         $('btnOpenLineSetup')?.classList.toggle('hidden', !isAdmin);
+        $('btnDeleteLine')?.classList.toggle('hidden', !isAdmin);
         $('adminLineBar')?.classList.toggle('hidden', !isAdmin);
 
         const rec = getActiveRecord();
@@ -2075,8 +2087,8 @@
         $('opLineMeta').textContent = `${line.buyer} · ${line.style} · LL: ${line.leader} · MP:${line.mp} · SMV:${line.smv} · EFF:${formatEff(m.eff)}`;
         const opStatusBadge = $('opStatusBadge');
         if (opStatusBadge) {
-          opStatusBadge.textContent = isBehind ? 'Attention' : 'Complete';
-          opStatusBadge.className = `px-3 py-1 rounded-full text-xs font-extrabold uppercase ${isBehind ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`;
+          opStatusBadge.textContent = lineStatus(m.actual, Number(line.target) || 0, m.variance).text;
+          opStatusBadge.className = `px-3 py-1 rounded-full text-xs font-extrabold uppercase ${lineStatus(m.actual, Number(line.target) || 0, m.variance).cls}`;
         }
         $('opActualCount').textContent = fmt(m.actual);
         $('opTargetCount').textContent = `/ ${fmt(line.target)} PCS`;
@@ -2099,7 +2111,8 @@
         // Render Hour Selector Pills dengan rentang waktu
         const maxHourSlot = Math.max(1, Math.min(12, Math.ceil(Number(line.wh) || 8)));
         const startHrOffset = Math.max(1, Math.floor(Number(line.startHr) || 1));
-        const activeHrNow = Math.min(maxHourSlot, Math.max(1, getActiveHour() - startHrOffset + 1));
+        const clockHr = line.shift === 'siang' && activeDate === getTodayKey() ? new Date().getHours() - SHIFT_SIANG_START + 1 : getActiveHour();
+        const activeHrNow = Math.min(maxHourSlot, Math.max(1, clockHr - startHrOffset + 1));
         if (!selectedInputHour || selectedInputHour < 1 || selectedInputHour > maxHourSlot) {
           selectedInputHour = activeHrNow;
         }
@@ -2108,7 +2121,7 @@
         const selRangeEl = $('opSelectedHourRange');
         if (selRangeEl) {
           const isCurrentHr = selectedInputHour === activeHrNow;
-          selRangeEl.textContent = `HR ${selDisplayHr} · ${getHourTimeRange(selDisplayHr)}${isCurrentHr ? ' (Jam Saat Ini)' : ' (Koreksi)'}`;
+          selRangeEl.textContent = `HR ${selDisplayHr} · ${getHourTimeRange(selDisplayHr + shiftOffset(line))}${isCurrentHr ? ' (Jam Saat Ini)' : ' (Koreksi)'}`;
         }
         if (hourPillsEl) {
           hourPillsEl.innerHTML = Array.from({ length: maxHourSlot }, (_, idx) => {
@@ -2127,7 +2140,7 @@
                   <span class="text-[11px] font-black">HR ${displayHr}</span>
                   ${isNow ? `<span class="w-1.5 h-1.5 rounded-full ${isSel ? 'bg-emerald-400' : 'bg-emerald-500'}" title="Jam saat ini"></span>` : ''}
                 </div>
-                <div class="text-[9px] font-bold tabular-nums ${isSel ? 'text-sky-200' : 'text-slate-400'}">${getHourTimeRange(displayHr)}</div>
+                <div class="text-[9px] font-bold tabular-nums ${isSel ? 'text-sky-200' : 'text-slate-400'}">${getHourTimeRange(displayHr + shiftOffset(line))}</div>
                 <div class="text-[10px] font-extrabold tabular-nums mt-0.5 ${isSel ? 'text-amber-300' : 'text-emerald-700'}">${fmt(val)} pcs</div>
               </button>
             `;
@@ -2150,6 +2163,7 @@
           ['editBuyer', line.buyer],
           ['editStyle', line.style],
           ['editLeader', line.leader],
+          ['editShift', line.shift || 'pagi'],
           ['editMp', line.mp],
           ['editSmv', line.smv],
           ['editTarget', line.target],
@@ -2408,7 +2422,7 @@
                       <div class="text-base font-black text-[#0c2d57]">${esc(dm.name)}</div>
                       <div class="text-[11px] font-bold text-slate-500">${esc(dm.buyer)} &middot; ${esc(dm.style)}</div>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${isBehindDm ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${isBehindDm ? 'Attention' : 'Complete'}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${lineStatus(dmM.actual, Number(dm.target) || 0, dmM.variance).cls}">${lineStatus(dmM.actual, Number(dm.target) || 0, dmM.variance).text}</span>
                   </div>
                   <div class="flex flex-col gap-0.5 text-[11px] font-semibold text-slate-600">
                     <div>MP: <strong>${dm.mp}</strong> &middot; SMV: <strong>${dm.smv}</strong> &middot; EFF: <strong class="${dmM.eff < 70 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(dmM.eff)}</strong></div>
@@ -2729,6 +2743,7 @@
           smv: line.smv,
           target: calcAutoDailyTarget(mpB, bWh, line.smv) ?? targetB,
           wh: bWh,
+          shift: line.shift || 'pagi',
           startHr: bStartHr,
           endHr: bEndHr,
           hourlyActuals: normalizeHourlyArray([], bWh)
@@ -2782,7 +2797,7 @@
           if (!Array.isArray(rec.logs)) rec.logs = [];
           rec.logs.unshift({
             line: line.name,
-            change: diff >= 0 ? `+${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog)})` : `${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog)})`,
+            change: diff >= 0 ? `+${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog + shiftOffset(line))})` : `${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog + shiftOffset(line))})`,
             total: getLineFullDayActual(line),
             time: new Date().toTimeString().slice(0, 8)
           });
@@ -2862,6 +2877,7 @@
         line.buyer = nextBuyer || line.buyer;
         line.style = nextStyle || line.style;
         line.leader = nextLeader || line.leader;
+        line.shift = $('editShift')?.value || 'pagi';
         line.mp = Number.isFinite(parsedMp) && parsedMp >= 1 ? parsedMp : line.mp;
         line.smv = Math.max(0.1, parsedSmv);
         line.target = Number.isFinite(parsedTarget) && parsedTarget >= 1 ? parsedTarget : line.target;
@@ -2885,6 +2901,17 @@
       });
 
       // Two-step Reset Confirmation
+      $('btnDeleteLine')?.addEventListener('click', () => {
+        if (currentUser?.role !== 'admin') return;
+        const rec = getActiveRecord();
+        const line = rec.lines.find(l => l.name === activeLineName);
+        if (!line || !confirm(`Hapus ${line.name} pada ${formatDateReadable(activeDate)}? Output hari itu ikut hilang.`)) return;
+        rec.lines = rec.lines.filter(l => l !== line);
+        activeLineName = rec.lines[0]?.name || '';
+        persistState();
+        renderAll();
+      });
+
       $('btnResetLine')?.addEventListener('click', () => {
         const line = getActiveRecord().lines.find(l => l.name === activeLineName);
         if (!line) return;
@@ -3034,7 +3061,8 @@
         const rawLine = ($('setupLineInput')?.value || '').trim().toUpperCase();
         if (!rawLine) return;
         const rec = getActiveRecord();
-        let line = rec.lines.find(l => l.name.toUpperCase() === rawLine);
+        const plain = (n) => String(n).toUpperCase().replace(/^LINE|[^A-Z0-9]/g, '');
+        let line = rec.lines.find(l => plain(l.name) === plain(rawLine));
         const isNewLine = !line;
         const byAdmin = currentUser.role === 'admin';
         if (byAdmin && !isNewLine) {
@@ -3057,6 +3085,7 @@
             buyer,
             style,
             leader,
+            shift: $('setupShift')?.value || 'pagi',
             mp,
             smv,
             target,
@@ -3068,6 +3097,7 @@
           line.buyer = buyer;
           line.style = style;
           line.leader = leader;
+          line.shift = $('setupShift')?.value || 'pagi';
           line.mp = mp;
           line.smv = smv;
           line.target = target;
@@ -3106,6 +3136,5 @@
       }
     })();
   </script>
-  <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
