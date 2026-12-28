@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0" />
   <title>PT UNGARAN SARI GARMENTS CONGOL — Production Control Center (Release v1.0)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -85,7 +85,8 @@
   .mode-tab.text-white{background:linear-gradient(90deg,#1e3a6e,#7c3aed) !important}
 </style>
 <style>
-  #splash{position:fixed;inset:0;z-index:200;background:#fff;display:flex;align-items:center;justify-content:center;animation:splashOut .6s ease 1.8s forwards}
+  html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
+  #splash{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;z-index:200;background:#fff;display:flex;align-items:center;justify-content:center;animation:splashOut .6s ease 1.8s forwards}
   #splash img{width:min(86vw,620px);height:auto;animation:splashLogo 1s cubic-bezier(.2,.8,.2,1) both}
   @keyframes splashLogo{from{opacity:0;transform:translateY(18px) scale(.9)}to{opacity:1;transform:none}}
   @keyframes splashOut{to{opacity:0;transform:scale(1.08);visibility:hidden}}
@@ -348,19 +349,10 @@
           <div id="loginError" class="text-xs font-bold text-rose-600 text-center min-h-[16px]"></div>
         </form>
 
-        <!-- Quick Demo Access Buttons -->
+        <!-- Akses cepat mengikuti daftar akun -->
         <div class="pt-3 border-t border-slate-200 flex flex-col gap-2">
-          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 text-center">Akses Cepat Demo (1-Klik Langsung Masuk)</div>
-          <button type="button" data-quick-login="admin.IE" class="quick-login-btn w-full py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-extrabold transition flex items-center justify-between">
-            <span>Admin IE (Akses Penuh)</span>
-            <span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px]">MASUK</span>
-          </button>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-quick-login="ll.line1" class="quick-login-btn py-2 px-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c2d57] text-[11px] font-extrabold transition">LINE 1 · Siti</button>
-            <button type="button" data-quick-login="ll.line2" class="quick-login-btn py-2 px-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c2d57] text-[11px] font-extrabold transition">LINE 2 · Budi</button>
-            <button type="button" data-quick-login="ll.line3" class="quick-login-btn py-2 px-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c2d57] text-[11px] font-extrabold transition">LINE 3 · Dewi</button>
-            <button type="button" data-quick-login="ll.line4" class="quick-login-btn py-2 px-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c2d57] text-[11px] font-extrabold transition">LINE 4 · Agus</button>
-          </div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 text-center">Akses Cepat (1-Klik Langsung Masuk)</div>
+          <div id="quickLoginList" class="grid grid-cols-2 gap-2"></div>
         </div>
       </div>
 
@@ -1045,7 +1037,6 @@
           const cache = JSON.parse(localStorage.getItem(CLOUD_STORAGE_KEY) || 'null');
           if (cache) ({ recordsByDate, accounts, base } = cache);
         } catch (_) {}
-        document.querySelectorAll('.quick-login-btn').forEach(b => b.classList.add('hidden'));
         if (!window.supabase) { setStorageStatus('offline', 'Offline'); return; }
         sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         const begin = () => {
@@ -1658,6 +1649,10 @@
         const off = Math.max(1, Math.floor(Number(l.startHr) || 1)) - 1;
         const slots = normalizeHourlyArray(l.hourlyActuals, l.wh);
         return slots.slice(0, done).map((v, i) => (v > 0 || l.loss?.[i]) ? 0 : off + i + 1).filter(Boolean);
+      }
+
+      function renderQuickLogin() {
+        $('quickLoginList').innerHTML = accounts.map(a => `<button type="button" data-quick-login="${esc(a.username)}" class="py-2 px-2.5 rounded-xl border text-[11px] font-extrabold ${a.role === 'admin' ? 'col-span-2 bg-indigo-50 border-indigo-200 text-indigo-800' : 'bg-sky-50 border-sky-200 text-[#0c2d57]'}">${esc(a.assignedLine ? a.assignedLine + ' · ' + a.name : a.name)}</button>`).join('');
       }
 
       function renderDashboard() {
@@ -2701,6 +2696,7 @@
       }
 
       function renderAll() {
+        renderQuickLogin();
         renderDashboard();
         renderOperatorHub();
       }
@@ -2825,18 +2821,17 @@
         if ($('loginPin')) $('loginPin').value = '';
       });
 
-      document.querySelectorAll('.quick-login-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const uname = (btn.dataset.quickLogin || '').toLowerCase();
-          const acc = accounts.find(a => a.username.toLowerCase() === uname);
-          if (!acc) return;
-          if ($('loginError')) $('loginError').textContent = '';
-          currentUser = acc;
-          if (acc.assignedLine) activeLineName = acc.assignedLine;
-          else if (getActiveRecord().lines.length) activeLineName = getActiveRecord().lines[0].name;
-          renderAll();
-          showToast(`Masuk sebagai ${acc.name}`);
-        });
+      $('quickLoginList').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-quick-login]');
+        if (!btn) return;
+        const acc = accounts.find(a => a.username === btn.dataset.quickLogin);
+        if (!acc) return;
+        if ($('loginError')) $('loginError').textContent = '';
+        currentUser = acc;
+        if (acc.assignedLine) activeLineName = acc.assignedLine;
+        else if (getActiveRecord().lines.length) activeLineName = getActiveRecord().lines[0].name;
+        renderAll();
+        showToast(`Masuk sebagai ${acc.name}`);
       });
 
       $('loginForm')?.addEventListener('submit', (e) => {
