@@ -1982,6 +1982,7 @@
         renderShareDonut();
       }
 
+      let donutPick = null; // bagian donut yang sedang dipilih (tetap saat data disegarkan)
       // Donut: porsi output per line (6 terbesar, sisanya digabung "Lainnya")
       function renderShareDonut() {
         const box = $('shareDonut');
@@ -1993,23 +1994,33 @@
         const parts = sorted.slice(0, 6).map((d, i) => ({ name: d.name, value: d.actual, color: colors[i] }));
         const rest = sorted.slice(6).reduce((n, d) => n + d.actual, 0);
         if (rest) parts.push({ name: 'Lainnya', value: rest, color: '#94a3b8' });
+        const pick = parts.find(p => p.name === donutPick);
         const C = 2 * Math.PI * 70;
         let at = 0;
         const arcs = parts.map(p => {
           const len = p.value / total * C;
-          const arc = `<circle cx="90" cy="90" r="70" fill="none" stroke="${p.color}" stroke-width="28" stroke-dasharray="${Math.max(0.5, len - (parts.length > 1 ? 2 : 0))} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 90 90)"><title>${esc(p.name)}: ${fmt(p.value)} PCS</title></circle>`;
+          const arc = `<circle cx="90" cy="90" r="70" fill="none" data-slice="${esc(p.name)}" class="cursor-pointer" stroke="${p.color}" stroke-width="${pick === p ? 36 : 28}" opacity="${pick && pick !== p ? 0.35 : 1}" stroke-dasharray="${Math.max(0.5, len - (parts.length > 1 ? 2 : 0))} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 90 90)"><title>${esc(p.name)}: ${fmt(p.value)} PCS</title></circle>`;
           at += len;
           return arc;
         }).join('');
         box.innerHTML = `
           <svg viewBox="0 0 180 180" class="w-48 h-48 mx-auto" role="img" aria-label="Komposisi output per line">
             <circle cx="90" cy="90" r="70" fill="none" stroke="#e2e8f0" stroke-width="28"/>${arcs}
-            <text x="90" y="90" text-anchor="middle" font-size="26" font-weight="900" fill="#0c2d57">${fmt(total)}</text>
-            <text x="90" y="108" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">dari ${fmt(target)} PCS</text>
+            <g style="pointer-events:none" text-anchor="middle">
+              ${pick ? `<text x="90" y="72" font-size="12" font-weight="900" fill="#1e293b">${esc(pick.name)}</text>` : ''}
+              <text x="90" y="${pick ? 97 : 90}" font-size="26" font-weight="900" fill="#0c2d57">${fmt(pick ? pick.value : total)}</text>
+              <text x="90" y="${pick ? 113 : 108}" font-size="10" font-weight="700" fill="#64748b">${pick ? `PCS · ${Math.round(pick.value / total * 100)}%` : `dari ${fmt(target)} PCS`}</text>
+            </g>
           </svg>
-          ${parts.length ? `<div class="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-3">${parts.map(p => `
-              <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 min-w-0"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span><span class="truncate">${esc(p.name)}</span><span class="ml-auto tabular-nums text-slate-800">${Math.round(p.value / total * 100)}%</span></div>`).join('')}</div>`
+          ${parts.length ? `<div class="grid grid-cols-2 gap-x-2 gap-y-1 mt-3">${parts.map(p => `
+              <button type="button" data-slice="${esc(p.name)}" aria-pressed="${pick === p}" class="flex items-center gap-1.5 px-1.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 min-w-0 ${pick === p ? 'bg-slate-100' : 'hover:bg-slate-50'}"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span><span class="truncate">${esc(p.name)}</span><span class="ml-auto tabular-nums text-slate-800">${Math.round(p.value / total * 100)}%</span></button>`).join('')}</div>
+              ${pick?.name === 'Lainnya' ? `<div class="mt-2 rounded-xl bg-slate-50 border border-slate-200 p-2 grid grid-cols-2 gap-x-3 gap-y-1">${sorted.slice(6).map(d => `<div class="flex justify-between gap-2 text-[11px] font-bold text-slate-600"><span>${esc(d.name)}</span><span class="tabular-nums text-slate-800">${fmt(d.actual)} PCS</span></div>`).join('')}</div>` : ''}
+              <p class="text-center text-[10px] font-bold text-slate-400 mt-2">Pencet warna atau nama line untuk melihat jumlah PCS.</p>`
             : '<p class="text-center text-xs font-bold text-slate-400 mt-3">Belum ada output. Grafik terisi setelah data diinput.</p>'}`;
+        box.querySelectorAll('[data-slice]').forEach(el => el.addEventListener('click', () => {
+          donutPick = donutPick === el.dataset.slice ? null : el.dataset.slice;
+          renderShareDonut();
+        }));
       }
 
       function renderDashboardBase() {
