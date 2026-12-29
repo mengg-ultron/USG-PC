@@ -105,6 +105,10 @@
     #exportMenu{left:0;right:0;width:auto}
   }
 </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0c2d57">
+  <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash"><img src="splash.png" alt="Busana Apparel Group - Ungaran Sari Garments"></div>
@@ -185,6 +189,7 @@
               <svg class="w-3.5 h-3.5 opacity-85" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
             </button>
             <div id="exportMenu" class="hidden absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-xl p-2.5 z-40">
+              <button id="btnBackup" type="button" class="w-full mb-2 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">⬇ Backup Excel Lengkap</button>
               <div class="px-2 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Export Period</div>
               <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-2">
                 <button type="button" data-export-period="daily" class="export-period-btn py-1 rounded-lg text-[10px] font-extrabold uppercase bg-[#0c2d57] text-white transition">Daily</button>
@@ -1693,6 +1698,37 @@
           </button>`;
         }).join('');
       }
+
+      // Satu baris per line per tanggal; mengikuti rentang tanggal jika dipilih
+      function backupRows() {
+        let from = $('rangeFrom').value, to = $('rangeTo').value;
+        if (from && to && from > to) [from, to] = [to, from];
+        const rows = [];
+        Object.keys(recordsByDate).sort().filter(d => !from || !to || (d >= from && d <= to)).forEach(d => {
+          recordsByDate[d].lines.forEach(l => {
+            const m = calcLineMetrics(l, Number(l.wh) || 8);
+            const hours = normalizeHourlyArray(l.hourlyActuals, l.wh);
+            const row = { Tanggal: d, Line: l.name, Shift: l.shift === 'siang' ? 'Siang' : 'Pagi', 'Line Leader': l.leader,
+              Buyer: l.buyer, Style: l.style, MP: Number(l.mp) || 0, SMV: Number(l.smv) || 0, 'Jam Kerja': Number(l.wh) || 8,
+              'Target PCS': Number(l.target) || 0, Komitmen: Number(l.commit) || 0, 'Actual PCS': m.actual, 'Efficiency %': m.eff,
+              'Mesin Jahit': Number(l.mc) || 0, 'Mesin Lembur': Number(l.otMc) || 0, 'Jam Lembur': Number(l.otHr) || 0,
+              Productivity: machineShifts(l) > 0 ? Math.round((m.actual / machineShifts(l)) * 100) / 100 : '' };
+            for (let h = 0; h < 12; h++) row['HR' + (h + 1)] = hours[h] ?? '';
+            row['Alasan Loss'] = (l.loss || []).map((r, h) => r ? `HR${h + 1}: ${r}` : '').filter(Boolean).join('; ');
+            rows.push(row);
+          });
+        });
+        return rows;
+      }
+
+      $('btnBackup').addEventListener('click', () => {
+        if (!window.XLSX) return showToast('Perlu internet untuk membuat Excel.');
+        const rows = backupRows();
+        if (!rows.length) return showToast('Tidak ada data untuk diunduh.');
+        const book = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), 'Produksi');
+        XLSX.writeFile(book, `backup-produksi-${getTodayKey()}.xlsx`);
+      });
 
       function renderDashboard() {
         renderDashboardBase();
@@ -3372,5 +3408,6 @@
       }
     })();
   </script>
+  <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
