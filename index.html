@@ -1779,42 +1779,77 @@
       // ==================== MODE TV ====================
       let tvTimer = null, tvPage = 0, tvLock = null;
       let tvDate = '', tvPrevDate = ''; // tvDate kosong = mengikuti hari ini
+      function tvChart(title, items, max, std) {
+        const vertical = items.length > 14;
+        const bar = (v, color) => `<div style="width:38%;max-width:3vw;height:${Math.max(0.5, (v / max) * 100)}%;background:${color};border-radius:.4vw .4vw 0 0"></div>`;
+        return `<div class="tvc" style="justify-content:flex-start;gap:1vh"><small>${title}</small>
+          <div style="flex:1;min-height:0;display:flex;gap:.4vw;position:relative">
+          ${std ? `<div style="position:absolute;left:0;right:0;bottom:calc(${(std / max) * 100}% );border-top:2px dashed #fbbf24;z-index:1"></div>` : ''}
+          ${items.map(x => `<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+              <div style="text-align:center;font-weight:900;font-size:${vertical ? '.8vw' : '1.1vw'};white-space:nowrap">${x.text}</div>
+              <div style="flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;gap:2px">${x.target !== undefined ? bar(x.target, '#475569') : ''}${bar(x.value, x.color)}</div>
+            </div>`).join('')}
+          </div>
+          <div style="display:flex;gap:.4vw">${items.map(x => `<div style="flex:1;min-width:0;text-align:center;font-weight:800;font-size:${vertical ? '.8vw' : '1.1vw'};${vertical ? 'writing-mode:vertical-rl;height:8vh;margin:auto' : ''}">${esc(x.label)}</div>`).join('')}</div></div>`;
+      }
+
       function tvSlides() {
         activeDate = tvDate || getTodayKey();
         // Jangan membuat data baru untuk tanggal yang kosong
         if (tvDate && !recordsByDate[tvDate]?.lines.length) {
-          return [{ title: 'Ringkasan Produksi', cols: 1, rows: 1, html: '<div class="tvc" style="text-align:center"><b style="font-size:3vw">Tidak ada data pada tanggal ini</b></div>' }];
+          return [{ title: 'Ringkasan Produksi', cols: '1fr', rows: '1fr', html: '<div class="tvc" style="text-align:center"><b style="font-size:3vw">Tidak ada data pada tanggal ini</b></div>' }];
         }
         const rows = getActiveRecord().lines.map(l => ({ l, m: calcLineMetrics(l, getActiveHour()) }));
         const sum = (f) => rows.reduce((n, x) => n + (Number(f(x)) || 0), 0);
         const plan = sum(x => x.l.target), actual = sum(x => x.m.actual), avail = sum(x => x.m.availableMins);
         const eff = avail > 0 ? Math.min(150, Math.round((sum(x => x.m.producedMins) / avail) * 10000) / 100) : 0;
-        const card = (label, value, color) => `<div class="tvc" style="background:${color};text-align:center"><small>${label}</small><b style="font-size:6vw">${value}</b></div>`;
-        const slides = [{ title: 'Ringkasan Produksi', cols: 3, rows: 2, html:
-          card('Daily Plan', fmt(plan), '#1e4d8c') + card('Total Komitmen', fmt(sum(x => x.l.commit)), '#b45309') + card('Actual Output', fmt(actual), '#047857')
-          + card('Achievement', `${plan > 0 ? Math.round((actual / plan) * 100) : 0}%`, '#4338ca') + card('Efficiency (Std 80%)', formatEff(eff), eff >= 80 ? '#047857' : '#9f1239')
-          + card('Productivity', productivityText(rows.map(x => x.l)), '#0369a1') }];
+        const card = (label, value, color) => `<div class="tvc" style="background:${color};text-align:center"><small>${label}</small><b style="font-size:3vw">${value}</b></div>`;
+
+        const hourly = Array.from({ length: Math.max(8, ...rows.map(x => Math.ceil(Number(x.l.wh) || 8))) }, (_, i) => {
+          let target = 0, out = 0;
+          rows.forEach(({ l }) => {
+            const slots = normalizeHourlyArray(l.hourlyActuals, l.wh);
+            if (i < slots.length) { target += (Number(l.target) || 0) / (Number(l.wh) || 8); out += Number(slots[i]) || 0; }
+          });
+          return { label: `HR ${i + 1}`, value: out, target, text: out ? fmt(out) : '-', color: out >= target ? '#10b981' : '#f43f5e' };
+        });
+        const slides = [{ title: 'Ringkasan Produksi', cols: 'repeat(6, minmax(0,1fr))', rows: '24vh minmax(0,1fr)', html:
+          card('Daily Plan', fmt(plan), '#1e4d8c') + card('Komitmen', fmt(sum(x => x.l.commit)), '#b45309') + card('Actual Output', fmt(actual), '#047857')
+          + card('Achievement', `${plan > 0 ? Math.round((actual / plan) * 100) : 0}%`, '#4338ca') + card('Efficiency', formatEff(eff), eff >= 80 ? '#047857' : '#9f1239')
+          + card('Productivity', productivityText(rows.map(x => x.l)), '#0369a1')
+          + `<div style="grid-column:1/-1;display:grid;min-height:0">${tvChart('Output per jam (abu-abu = target, warna = output)', hourly, Math.max(1, ...hourly.map(h => Math.max(h.value, h.target))))}</div>` }];
+
+        const effMax = Math.max(100, ...rows.map(x => x.m.eff));
+        const outMax = Math.max(1, ...rows.map(x => Math.max(x.m.actual, Number(x.l.target) || 0)));
+        slides.push({ title: 'Performa per Line', cols: '1fr', rows: 'repeat(2, minmax(0,1fr))', html:
+          tvChart('Efficiency per line (garis kuning = standar 80%)', rows.map(({ l, m }) => ({ label: l.name, value: m.eff, text: `${Math.round(m.eff)}%`, color: m.eff >= 80 ? '#10b981' : '#f59e0b' })), effMax, 80)
+          + tvChart('Output vs target per line (PCS)', rows.map(({ l, m }) => ({ label: l.name, value: m.actual, target: Number(l.target) || 0, text: fmt(m.actual), color: m.actual >= (Number(l.target) || 0) ? '#10b981' : '#38bdf8' })), outMax) });
+
         for (let i = 0; i < rows.length; i += 20) {
-          slides.push({ title: 'Status Line', cols: 5, rows: 4, html: rows.slice(i, i + 20).map(({ l, m }) => {
+          slides.push({ title: 'Status Line', cols: 'repeat(5, minmax(0,1fr))', rows: 'repeat(4, minmax(0,1fr))', html: rows.slice(i, i + 20).map(({ l, m }) => {
             const st = lineStatus(m.actual, Number(l.target) || 0, m.variance).text;
             const color = st === 'Complete' ? '#047857' : st === 'Attention' ? '#9f1239' : '#1e4d8c';
-            return `<div class="tvc" style="background:${color}"><b style="font-size:2vw">${esc(l.name)}</b><b style="font-size:2.6vw">${fmt(m.actual)} <span style="font-size:1.3vw">/ ${fmt(l.target)}</span></b><small>EFF ${formatEff(m.eff)} · ${st}</small></div>`;
+            return `<div class="tvc" style="background:${color}"><b style="font-size:1.8vw">${esc(l.name)}</b><b style="font-size:2.4vw">${fmt(m.actual)} <span style="font-size:1.2vw">/ ${fmt(l.target)}</span></b><small>EFF ${formatEff(m.eff)} · ${st}</small></div>`;
           }).join('') });
         }
+
         const behind = rows.filter(x => x.m.variance < 0 && x.m.actual < (Number(x.l.target) || 0)).sort((a, b) => a.m.variance - b.m.variance).slice(0, 5);
-        slides.push({ title: 'Top 5 Line Prioritas', cols: 1, rows: 5, html: behind.map(({ l, m }, i) => {
-          const why = [...new Set((l.loss || []).filter(Boolean))].join(', ');
-          return `<div class="tvc" style="flex-direction:row;justify-content:space-between;align-items:center;background:#7f1d3a"><b style="font-size:2.6vw">${i + 1}. ${esc(l.name)}</b><small>${esc(l.leader || '-')}${why ? ' · ' + esc(why) : ''}</small><b style="font-size:3vw">${fmt(m.variance)} PCS</b></div>`;
-        }).join('') || '<div class="tvc" style="text-align:center;grid-row:1/-1"><b style="font-size:3vw">Tidak ada line yang tertinggal</b></div>' });
+        const loss = {};
+        rows.forEach(({ l }) => (l.loss || []).forEach(r => { if (r) loss[r] = (loss[r] || 0) + 1; }));
+        const lossItems = Object.entries(loss).sort((a, b) => b[1] - a[1]).map(([r, n]) => ({ label: r, value: n, text: `${n} jam`, color: '#a855f7' }));
+        slides.push({ title: 'Prioritas dan Alasan Loss', cols: 'repeat(2, minmax(0,1fr))', rows: '1fr', html:
+          `<div class="tvc" style="justify-content:flex-start;gap:1.2vh"><small>Top 5 line tertinggal</small>${behind.map(({ l, m }, i) =>
+            `<div style="flex:1;max-height:14vh;display:flex;justify-content:space-between;align-items:center;background:#7f1d3a;border-radius:1vw;padding:0 1.2vw"><b style="font-size:2vw">${i + 1}. ${esc(l.name)}</b><b style="font-size:2.2vw">${fmt(m.variance)} PCS</b></div>`).join('') || '<b style="font-size:2vw;margin:auto">Tidak ada line yang tertinggal</b>'}</div>`
+          + (lossItems.length ? tvChart('Alasan loss (jumlah jam)', lossItems, lossItems[0].value) : '<div class="tvc" style="text-align:center"><small>Alasan loss belum diisi</small></div>') });
         return slides;
       }
       function tvShow() {
         const slides = tvSlides();
         const i = tvPage % slides.length, sl = slides[i];
         $('tvTitle').textContent = sl.title;
-        $('tvInfo').textContent = `${formatDateReadable(activeDate)} · ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${i + 1}/${slides.length}`;
-        $('tvBody').style.gridTemplateColumns = `repeat(${sl.cols}, minmax(0, 1fr))`;
-        $('tvBody').style.gridTemplateRows = `repeat(${sl.rows}, minmax(0, 1fr))`;
+        $('tvInfo').textContent = `${tvPaused ? '⏸ DIJEDA · ' : ''}${formatDateReadable(activeDate)} · ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${i + 1}/${slides.length}`;
+        $('tvBody').style.gridTemplateColumns = sl.cols;
+        $('tvBody').style.gridTemplateRows = sl.rows;
         $('tvBody').innerHTML = sl.html;
       }
       let tvPaused = false;
@@ -1832,7 +1867,7 @@
       }
       function tvTogglePause() {
         tvPaused = !tvPaused;
-        $('tvPause').textContent = tvPaused ? '▶ Putar' : '⏸ Jeda';
+        tvShow();
         tvRestart();
       }
       function tvStop() {
@@ -1845,7 +1880,7 @@
         renderAll();
       }
       function tvStart() {
-        document.body.insertAdjacentHTML('beforeend', '<div id="tv"><header><span id="tvTitle"></span><input id="tvDate" type="date" style="font-size:1.3vw;font-weight:800;padding:.6vh 1vw;border-radius:99px;background:#24406f;color:#fff;color-scheme:dark" /><span id="tvInfo" style="opacity:.7;font-size:1.5vw"></span><button id="tvClose" type="button" style="font-size:1.4vw;opacity:.7">✕ Keluar</button></header><div id="tvBody"></div><nav style="display:flex;justify-content:center;gap:1vw"><button id="tvPrev" type="button" style="font-size:1.3vw;font-weight:800;padding:1vh 1.6vw;border-radius:99px;background:#24406f">◀ Sebelumnya</button><button id="tvPause" type="button" style="font-size:1.3vw;font-weight:800;padding:1vh 1.6vw;border-radius:99px;background:#24406f">⏸ Jeda</button><button id="tvNext" type="button" style="font-size:1.3vw;font-weight:800;padding:1vh 1.6vw;border-radius:99px;background:#24406f">Berikutnya ▶</button></nav></div>');
+        document.body.insertAdjacentHTML('beforeend', '<div id="tv"><header><span id="tvTitle"></span><input id="tvDate" type="date" style="font-size:1.3vw;font-weight:800;padding:.6vh 1vw;border-radius:99px;background:#24406f;color:#fff;color-scheme:dark" /><span id="tvInfo" style="opacity:.7;font-size:1.5vw"></span><button id="tvClose" type="button" style="font-size:1.4vw;opacity:.7">✕ Keluar</button></header><div id="tvBody"></div></div>');
         tvPage = 0;
         tvPaused = false;
         tvPrevDate = activeDate;
@@ -1862,22 +1897,32 @@
         });
         tvShow();
         tvRestart();
-        $('tvPrev').addEventListener('click', () => tvGo(-1));
-        $('tvNext').addEventListener('click', () => tvGo(1));
-        $('tvPause').addEventListener('click', tvTogglePause);
+        // Klik sepertiga kiri = mundur, kanan = maju, tengah = jeda (untuk remote TV berkursor)
+        $('tvBody').addEventListener('click', (e) => {
+          const x = e.clientX / window.innerWidth;
+          if (x < 0.33) tvGo(-1); else if (x > 0.66) tvGo(1); else tvTogglePause();
+        });
         $('tvClose').addEventListener('click', tvStop);
         document.documentElement.requestFullscreen?.().catch(() => {});
         navigator.wakeLock?.request('screen').then(lock => { tvLock = lock; }).catch(() => {});
       }
       document.body.insertAdjacentHTML('beforeend', '<button id="btnTv" type="button" class="px-4 py-2.5 rounded-full bg-[#0c2d57] text-white text-xs font-extrabold shadow-lg">📺 Mode TV</button>');
       $('btnTv').addEventListener('click', tvStart);
-      document.addEventListener('keydown', (e) => { if (!$('tv')) return;
-        if (e.target.id === 'tvDate') return;
+      // Fase capture supaya tombol tetap terbaca walau fokus ada di kotak tanggal atau tombol lain
+      window.addEventListener('keydown', (e) => {
+        if (!$('tv')) return;
+        const next = ['ArrowRight', 'ArrowDown', 'PageDown', 'MediaTrackNext'];
+        const prev = ['ArrowLeft', 'ArrowUp', 'PageUp', 'MediaTrackPrevious'];
+        const pause = [' ', 'Enter', 'MediaPlayPause'];
         if (e.key === 'Escape') tvStop();
-        else if (e.key === 'ArrowRight' || e.key === 'PageDown') tvGo(1);
-        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') tvGo(-1);
-        else if (e.key === ' ') { e.preventDefault(); if (e.target.tagName !== 'BUTTON') tvTogglePause(); else e.target.click(); }
-      });
+        else if (next.includes(e.key)) tvGo(1);
+        else if (prev.includes(e.key)) tvGo(-1);
+        else if (pause.includes(e.key)) tvTogglePause();
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        document.activeElement?.blur();
+      }, true);
       document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && $('tv')) tvStop(); });
 
       function renderDashboard() {
@@ -2922,6 +2967,8 @@
       }
 
       function renderAll() {
+        // Line selalu urut abjad dan angka (A1A, A2B1A, ..., J2A, K1A)
+        getActiveRecord().lines.sort((x, y) => x.name.localeCompare(y.name, 'en', { numeric: true }));
         renderQuickLogin();
         renderDashboard();
         renderOperatorHub();
