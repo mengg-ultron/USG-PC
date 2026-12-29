@@ -285,20 +285,20 @@
             <h3 class="text-xs font-black uppercase tracking-wider text-rose-700">TOP 5 LINE PRIORITAS</h3>
             <span id="attCountBadge" class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-black">0</span>
           </div>
-          <div id="attentionContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          <div id="attentionContainer" class="flex flex-col gap-2"></div>
         </div>
         <div class="glass-card rounded-2xl p-4 flex flex-col gap-3">
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-black uppercase tracking-wider text-amber-700">LINE BELUM INPUT</h3>
             <span id="effCountBadge" class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-black">0</span>
           </div>
-          <div id="effAttentionContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          <div id="effAttentionContainer" class="flex flex-col gap-2.5"></div>
         </div>
       </section>
 
       <!-- Hourly & All Lines Performance Charts -->
-      <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+      <section class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3 xl:col-span-2 min-w-0">
           <div class="flex items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Hourly Production (All Lines)</h3>
@@ -306,16 +306,24 @@
             </div>
             <span id="hourlyActiveBadge" class="px-2.5 py-1 rounded-full bg-[#0c2d57]/10 text-[#0c2d57] text-[10px] font-extrabold uppercase">Active: HR 1</span>
           </div>
-          <div id="hourlyBarChart" class="pt-4"></div>
+          <div id="hourlyBarChart" class="pt-2 min-w-0"></div>
         </div>
 
-        <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+        <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
+          <div>
+            <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Komposisi Output</h3>
+            <p class="text-[11px] font-semibold text-slate-500">Kontribusi tiap line pada tanggal dipilih</p>
+          </div>
+          <div id="shareDonut" class="flex-1 flex flex-col justify-center"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3 xl:col-span-3 min-w-0">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">All Lines Performance</h3>
               <div class="flex flex-wrap items-center gap-3 text-[10px] font-bold text-slate-500 mt-0.5">
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> EFF &ge; 80%</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> EFF &lt; 80%</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Output &ge; Target</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Output &lt; Target</span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-slate-300"></span> Target</span>
               </div>
             </div>
@@ -1934,15 +1942,74 @@
           .filter(x => x.m.variance < 0 && x.m.actual < (Number(x.l.target) || 0))
           .sort((a, b) => a.m.variance - b.m.variance).slice(0, 5);
         $('attCountBadge').textContent = behind.length;
+        const worst = Math.max(1, ...behind.map(x => -x.m.variance));
         $('attentionContainer').innerHTML = behind.map(({ l, m }, i) => {
           const why = [...new Set((l.loss || []).filter(Boolean))].join(', ');
-          return item(`${i + 1}. ${l.name}`, `LL: ${l.leader || '-'} · EFF ${formatEff(m.eff)}${why ? ' · ' + why : ''}`, `${fmt(m.variance)} PCS`, 'bg-rose-50 border-rose-200 text-rose-700');
+          return `<button type="button" data-open-line="${esc(l.name)}" class="w-full text-left rounded-xl border border-rose-100 bg-white hover:bg-rose-50 p-2.5 flex items-center gap-3 transition">
+            <span class="w-7 h-7 shrink-0 rounded-full bg-rose-600 text-white text-xs font-black flex items-center justify-center">${i + 1}</span>
+            <span class="flex-1 min-w-0">
+              <span class="flex items-baseline justify-between gap-2"><span class="text-xs font-black text-slate-800">${esc(l.name)}</span><span class="text-xs font-black text-rose-600 tabular-nums">${fmt(m.variance)} PCS</span></span>
+              <span class="block h-1.5 my-1 rounded-full bg-rose-100 overflow-hidden"><span class="block h-full rounded-full bg-rose-500" style="width:${Math.round(-m.variance / worst * 100)}%"></span></span>
+              <span class="block text-[10px] font-bold text-slate-500 truncate">LL: ${esc(l.leader || '-')} · EFF ${formatEff(m.eff)}${why ? ' · ' + esc(why) : ''}</span>
+            </span>
+          </button>`;
         }).join('') || '<div class="text-xs font-bold text-emerald-700">Tidak ada line yang tertinggal.</div>';
+
+        // Line dengan jam kosong yang sama digabung dalam satu kelompok agar ringkas
+        const ranges = (h) => h.reduce((r, v) => {
+          const last = r[r.length - 1];
+          if (last && v === last[1] + 1) last[1] = v; else r.push([v, v]);
+          return r;
+        }, []).map(([a, b]) => a === b ? a : `${a}–${b}`).join(', ');
         const missing = lines.map(l => ({ l, h: missingHours(l) })).filter(x => x.h.length);
+        const groups = new Map();
+        missing.forEach(({ l, h }) => {
+          const k = ranges(h);
+          if (!groups.has(k)) groups.set(k, { count: h.length, names: [] });
+          groups.get(k).names.push(l.name);
+        });
         $('effCountBadge').textContent = missing.length;
-        $('effAttentionContainer').innerHTML = missing.map(({ l, h }) =>
-          item(l.name, `LL: ${l.leader || '-'}`, `HR ${h.join(', ')}`, 'bg-amber-50 border-amber-200 text-amber-700')).join('')
-          || '<div class="text-xs font-bold text-emerald-700">Semua jam yang lewat sudah terisi.</div>';
+        const totalHours = missing.reduce((n, x) => n + x.h.length, 0);
+        $('effAttentionContainer').innerHTML = missing.length ? `
+          <div class="text-[11px] font-bold text-slate-500"><span class="text-lg font-black text-amber-700 tabular-nums">${fmt(totalHours)}</span> jam input kosong dari ${missing.length} line. Klik nama line untuk detail.</div>
+          ${[...groups].sort((a, b) => b[1].count - a[1].count).map(([k, g]) => `
+            <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5">
+              <div class="flex items-center justify-between gap-2 mb-1.5"><span class="text-xs font-black text-amber-800">HR ${k} belum diisi</span><span class="text-[10px] font-black text-amber-700 whitespace-nowrap">${g.names.length} line</span></div>
+              <div class="flex flex-wrap gap-1.5">${g.names.map(n => `<button type="button" data-open-line="${esc(n)}" class="px-2 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-extrabold text-slate-700 hover:bg-amber-100 transition">${esc(n)}</button>`).join('')}</div>
+            </div>`).join('')}`
+          : '<div class="text-xs font-bold text-emerald-700">Semua jam yang lewat sudah terisi.</div>';
+        document.querySelectorAll('[data-open-line]').forEach(el => el.addEventListener('click', () => openPerfModal(el.dataset.openLine)));
+        renderShareDonut();
+      }
+
+      // Donut: porsi output per line (6 terbesar, sisanya digabung "Lainnya")
+      function renderShareDonut() {
+        const box = $('shareDonut');
+        const data = aggregateLinesForPeriod('daily');
+        const total = data.reduce((n, d) => n + d.actual, 0);
+        const target = data.reduce((n, d) => n + d.target, 0);
+        const colors = ['#2a78d6', '#1baf7a', '#eda100', '#008300', '#4a3aa7', '#e34948'];
+        const sorted = data.filter(d => d.actual > 0).sort((a, b) => b.actual - a.actual);
+        const parts = sorted.slice(0, 6).map((d, i) => ({ name: d.name, value: d.actual, color: colors[i] }));
+        const rest = sorted.slice(6).reduce((n, d) => n + d.actual, 0);
+        if (rest) parts.push({ name: 'Lainnya', value: rest, color: '#94a3b8' });
+        const C = 2 * Math.PI * 70;
+        let at = 0;
+        const arcs = parts.map(p => {
+          const len = p.value / total * C;
+          const arc = `<circle cx="90" cy="90" r="70" fill="none" stroke="${p.color}" stroke-width="28" stroke-dasharray="${Math.max(0.5, len - (parts.length > 1 ? 2 : 0))} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 90 90)"><title>${esc(p.name)}: ${fmt(p.value)} PCS</title></circle>`;
+          at += len;
+          return arc;
+        }).join('');
+        box.innerHTML = `
+          <svg viewBox="0 0 180 180" class="w-48 h-48 mx-auto" role="img" aria-label="Komposisi output per line">
+            <circle cx="90" cy="90" r="70" fill="none" stroke="#e2e8f0" stroke-width="28"/>${arcs}
+            <text x="90" y="90" text-anchor="middle" font-size="26" font-weight="900" fill="#0c2d57">${fmt(total)}</text>
+            <text x="90" y="108" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">dari ${fmt(target)} PCS</text>
+          </svg>
+          ${parts.length ? `<div class="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-3">${parts.map(p => `
+              <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 min-w-0"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span><span class="truncate">${esc(p.name)}</span><span class="ml-auto tabular-nums text-slate-800">${Math.round(p.value / total * 100)}%</span></div>`).join('')}</div>`
+            : '<p class="text-center text-xs font-bold text-slate-400 mt-3">Belum ada output. Grafik terisi setelah data diinput.</p>'}`;
       }
 
       function renderDashboardBase() {
@@ -2205,50 +2272,48 @@
             }
           });
           const displayTargetPerHr = Math.round(hrTargets[Math.min(maxSlots - 1, Math.max(0, activeHr - 1))] || 0);
-          const maxHrVal = Math.max(...hrTargets.map(t => t * 1.25), ...hrTotals, 50);
-
+          const n = maxSlots;
+          const W = Math.max(n * 52 + 60, hourlyBarChartEl.clientWidth || 800), H = 290;
+          const L = 46, R = 14, T = 26, B = 58;
+          const top = Math.max(...hrTargets, ...hrTotals, 50) * 1.15;
+          const x = (i) => L + (W - L - R) * (i + 0.5) / n;
+          const y = (v) => T + (H - T - B) * (1 - v / top);
+          // Kurva halus yang tidak pernah melewati nilai aslinya
+          const curve = (arr) => arr.map((v, i) => {
+            if (!i) return `M${x(0)},${y(v)}`;
+            const mid = (x(i - 1) + x(i)) / 2;
+            return `C${mid},${y(arr[i - 1])} ${mid},${y(v)} ${x(i)},${y(v)}`;
+          }).join('');
+          const shown = hrTotals.slice(0, Math.min(n, activeHr));
+          const line = curve(shown);
           hourlyBarChartEl.innerHTML = `
-            <div class="flex items-center justify-end gap-3 text-[10px] font-bold text-slate-500 mb-2 px-2">
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-slate-300 border border-slate-400/40"></span> Target/Hr (${fmt(displayTargetPerHr)})</span>
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Output/Hr &ge; Target</span>
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span> Output/Hr &lt; Target</span>
+            <div class="flex flex-wrap items-center justify-end gap-3 text-[10px] font-bold text-slate-500 mb-1">
+              <span class="inline-flex items-center gap-1"><span class="w-4 border-t-2 border-dashed border-slate-500"></span> Target/Hr (${fmt(displayTargetPerHr)})</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-1 rounded bg-blue-600"></span> Output</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> &#10003; capai target</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> di bawah target</span>
             </div>
-            <div class="h-56 sm:h-60 flex items-end justify-between gap-2 sm:gap-3 px-2 border-b-2 border-slate-300">
-              ${hrTotals.map((val, idx) => {
-                const hr = idx + 1;
-                const exactTargetThisHr = hrTargets[idx] || 0;
-                const displayTargetThisHr = Math.round(exactTargetThisHr);
-                const targetBarPct = Math.max(4, Math.round((exactTargetThisHr / maxHrVal) * 100));
-                const isFuture = hr > activeHr;
-                const isBehindHr = val < exactTargetThisHr;
-                const pctHr = exactTargetThisHr > 0 ? Math.round((val / exactTargetThisHr) * 100) : 0;
-                const hPct = isFuture ? 0 : Math.max(4, Math.round((val / maxHrVal) * 100));
-                return `
-                  <div class="flex-1 flex flex-col items-center justify-end h-full">
-                    <span class="mb-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black tabular-nums ${isFuture ? 'bg-slate-100 text-slate-300' : isBehindHr ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}">${isFuture ? '-' : pctHr + '%'}</span>
-                    <div class="w-full flex items-end justify-center gap-0.5 sm:gap-1 h-[80%]">
-                      <div class="w-1/2 max-w-[24px] flex flex-col items-center justify-end h-full">
-                        <span class="text-[9px] font-bold text-slate-500 tabular-nums leading-none mb-1">${fmt(displayTargetThisHr)}</span>
-                        <div class="w-full rounded-t-md bg-slate-200 border border-slate-300/70 transition-all duration-300" style="height:${targetBarPct}%" title="Target HR ${hr}: ${fmt(displayTargetThisHr)} PCS"></div>
-                      </div>
-                      <div class="w-1/2 max-w-[24px] flex flex-col items-center justify-end h-full">
-                        <span class="text-[9px] font-extrabold tabular-nums leading-none mb-1 ${isFuture ? 'text-slate-300' : isBehindHr ? 'text-rose-600' : 'text-emerald-700'}">${isFuture ? '-' : fmt(val)}</span>
-                        <div class="w-full rounded-t-md shadow-sm transition-all duration-300 ${isFuture ? 'bg-slate-200 opacity-30' : isBehindHr ? 'bg-gradient-to-t from-rose-600 to-rose-400' : 'bg-gradient-to-t from-emerald-600 to-emerald-400'}" style="height:${hPct}%" title="Output HR ${hr}: ${isFuture ? '-' : fmt(val)} PCS"></div>
-                      </div>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            <div class="flex items-start justify-between gap-2 sm:gap-3 px-2 mt-2">
-              ${hrTotals.map((_, idx) => {
-                const hr = idx + 1;
-                return `
-                  <div class="flex-1 text-center">
-                    <span class="inline-block px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${hr === activeHr ? 'bg-[#0c2d57] text-white' : 'text-slate-500'}">HR ${hr}</span>
-                  </div>
-                `;
-              }).join('')}
+            <div class="overflow-x-auto">
+              <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Output dan target per jam">
+                <defs><linearGradient id="hrFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a78d6" stop-opacity=".45"/><stop offset="1" stop-color="#2a78d6" stop-opacity=".03"/></linearGradient></defs>
+                ${[0, .25, .5, .75, 1].map(f => `<line x1="${L}" x2="${W - R}" y1="${y(top * f)}" y2="${y(top * f)}" stroke="#e2e8f0"/><text x="${L - 8}" y="${y(top * f) + 3}" text-anchor="end" font-size="10" fill="#94a3b8">${fmt(Math.round(top * f))}</text>`).join('')}
+                <path d="${line}L${x(shown.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="url(#hrFill)"/>
+                <path d="${curve(hrTargets)}" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 5"/>
+                <path d="${line}" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linecap="round"/>
+                ${hrTotals.map((val, i) => {
+                  const t = hrTargets[i] || 0, future = i + 1 > activeHr, ok = val >= t;
+                  const pct = t > 0 ? Math.round(val / t * 100) : 0;
+                  return `<g>
+                    <title>HR ${i + 1} — Output ${future ? '-' : fmt(val)} / Target ${fmt(Math.round(t))} PCS</title>
+                    <rect x="${x(i) - (W - L - R) / n / 2}" y="0" width="${(W - L - R) / n}" height="${H}" fill="transparent"/>
+                    <circle cx="${x(i)}" cy="${y(t)}" r="3" fill="#fff" stroke="#64748b" stroke-width="1.5"/>
+                    ${future ? '' : `<circle cx="${x(i)}" cy="${y(val)}" r="5" fill="${ok ? '#10b981' : '#f43f5e'}" stroke="#fff" stroke-width="2"/><text x="${x(i)}" y="${y(val) - 10}" text-anchor="middle" font-size="11" font-weight="800" fill="#1e293b">${fmt(val)}</text>`}
+                    ${i + 1 === activeHr ? `<rect x="${x(i) - 22}" y="${H - 50}" width="44" height="18" rx="9" fill="#0c2d57"/>` : ''}
+                    <text x="${x(i)}" y="${H - 37}" text-anchor="middle" font-size="10" font-weight="800" fill="${i + 1 === activeHr ? '#fff' : '#64748b'}">HR ${i + 1}</text>
+                    <text x="${x(i)}" y="${H - 14}" text-anchor="middle" font-size="11" font-weight="900" fill="${future ? '#cbd5e1' : ok ? '#047857' : '#be123c'}">${future ? '-' : (ok ? '✓ ' : '') + pct + '%'}</text>
+                  </g>`;
+                }).join('')}
+              </svg>
             </div>
           `;
         }
@@ -2268,33 +2333,24 @@
         } else {
           const maxVal = Math.max(...periodData.map(d => Math.max(d.actual, d.target)), 100);
           allLinesEl.innerHTML = `
-            <div class="h-60 sm:h-64 flex items-end justify-between gap-2 sm:gap-4 px-1 sm:px-4 border-b-2 border-slate-300">
-              ${periodData.map(d => {
-                const targetPct = Math.max(4, Math.round((d.target / maxVal) * 100));
-                const actualPct = Math.max(4, Math.round((d.actual / maxVal) * 100));
-                return `
-                  <div class="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer" data-dash-perf-line="${esc(d.name)}" title="Click to view ${esc(d.name)} chart">
-                    <span class="mb-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black tabular-nums ${d.eff < 80 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${formatEff(d.eff)}</span>
-                    <div class="w-full flex items-end justify-center gap-0.5 sm:gap-1 h-[80%]">
-                      <div class="w-1/2 max-w-[26px] flex flex-col items-center justify-end h-full">
-                        <span class="text-[8px] sm:text-[9px] font-bold text-slate-500 tabular-nums leading-none mb-1">${fmt(d.target)}</span>
-                        <div class="w-full rounded-t-md bg-slate-200 border border-slate-300/70 transition-all duration-300" style="height:${targetPct}%"></div>
-                      </div>
-                      <div class="w-1/2 max-w-[26px] flex flex-col items-center justify-end h-full">
-                        <span class="text-[8px] sm:text-[9px] font-extrabold tabular-nums leading-none mb-1 ${d.isBehind ? 'text-rose-600' : 'text-emerald-700'}">${fmt(d.actual)}</span>
-                        <div class="w-full rounded-t-md shadow-sm transition-all duration-300 ${d.isBehind ? 'bg-gradient-to-t from-rose-600 to-rose-400' : 'bg-gradient-to-t from-emerald-600 to-emerald-400'} group-hover:brightness-110" style="height:${actualPct}%"></div>
-                      </div>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            <div class="flex items-start justify-between gap-2 sm:gap-4 px-1 sm:px-4 mt-2">
-              ${periodData.map(d => `
-                <div class="flex-1 text-center cursor-pointer" data-dash-perf-line="${esc(d.name)}">
-                  <div class="text-[10px] sm:text-xs font-black text-slate-800 truncate">${esc(d.name)}</div>
-                </div>
-              `).join('')}
+            <div class="overflow-x-auto">
+              <div class="flex gap-2 px-1" style="min-width:${periodData.length * 62}px">
+                ${periodData.map(d => {
+                  const targetPct = Math.max(2, d.target / maxVal * 100);
+                  const actualPct = d.actual > 0 ? Math.max(2, d.actual / maxVal * 100) : 0;
+                  return `
+                    <button type="button" class="flex-1 min-w-0 flex flex-col items-center group rounded-xl hover:bg-sky-50 py-1 transition" data-dash-perf-line="${esc(d.name)}" title="${esc(d.name)}: ${fmt(d.actual)} / ${fmt(d.target)} PCS">
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums ${d.eff < 80 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${formatEff(d.eff)}</span>
+                      <span class="mt-1 text-[11px] font-black tabular-nums ${d.isBehind ? 'text-rose-600' : 'text-emerald-700'}">${fmt(d.actual)}</span>
+                      <span class="text-[9px] font-bold tabular-nums text-slate-400">/ ${fmt(d.target)}</span>
+                      <span class="relative block w-full h-44 mt-1 border-b-2 border-slate-300">
+                        <span class="absolute bottom-0 left-1/2 -translate-x-1/2 w-10 max-w-full rounded-t-lg bg-sky-100 border border-sky-200" style="height:${targetPct}%"></span>
+                        <span class="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 rounded-t-md bg-gradient-to-t ${d.isBehind ? 'from-rose-600 to-orange-400' : 'from-emerald-600 to-teal-300'} group-hover:brightness-110" style="height:${actualPct}%"></span>
+                      </span>
+                      <span class="mt-1.5 text-[11px] font-black text-slate-800">${esc(d.name)}</span>
+                    </button>`;
+                }).join('')}
+              </div>
             </div>
           `;
           allLinesEl.querySelectorAll('[data-dash-perf-line]').forEach(el => {
@@ -2354,32 +2410,26 @@
         if (!sorted.length) {
           effDashChart.innerHTML = `<div class="h-56 flex items-center justify-center text-xs font-bold text-slate-400 border-b-2 border-slate-200">No efficiency records yet.</div>`;
         } else {
-          const maxEff = Math.max(100, ...sorted.map(d => d.eff));
-          const stdPct = Math.min(100, Math.round((80 / maxEff) * 100));
+          const C = 2 * Math.PI * 30;
           effDashChart.innerHTML = `
-            <div class="relative h-56 flex items-end justify-between gap-2 sm:gap-4 px-2 border-b-2 border-slate-300">
-              <div class="absolute left-0 right-0 border-t-2 border-dashed border-amber-500/80 z-10 pointer-events-none" style="bottom:${stdPct}%">
-                <span class="absolute -top-5 right-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">Target: 80%</span>
-              </div>
-              ${sorted.map(d => {
-                const isLow = d.eff < 80;
-                const hPct = Math.max(4, Math.round((d.eff / maxEff) * 100));
+            <div class="grid gap-2.5" style="grid-template-columns:repeat(auto-fill,minmax(108px,1fr))">
+              ${sorted.map((d, i) => {
+                const ok = d.eff >= 80;
                 return `
-                  <div class="flex-1 flex flex-col items-center justify-end h-full relative z-20 cursor-pointer group" data-eff-bar="${esc(d.name)}">
-                    <span class="text-[10px] sm:text-[11px] font-black tabular-nums mb-1 ${isLow ? 'text-amber-700' : 'text-emerald-700'}">${formatEff(d.eff)}</span>
-                    <div class="w-full max-w-[48px] rounded-t-lg shadow-sm transition-all duration-300 ${isLow ? 'bg-gradient-to-t from-amber-500 to-amber-300' : 'bg-gradient-to-t from-emerald-600 to-emerald-400'} group-hover:brightness-110" style="height:${hPct}%"></div>
-                  </div>
-                `;
+                  <button type="button" data-eff-bar="${esc(d.name)}" class="rounded-2xl border ${ok ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/50'} p-2.5 flex flex-col items-center hover:shadow-md hover:-translate-y-0.5 transition">
+                    <span class="w-full flex justify-between text-[10px] font-extrabold text-slate-400"><span>#${i + 1}</span><span>MP:${d.mp}</span></span>
+                    <svg viewBox="0 0 80 80" class="w-20 h-20" role="img" aria-label="${esc(d.name)} efficiency ${formatEff(d.eff)}">
+                      <circle cx="40" cy="40" r="30" fill="none" stroke="#e2e8f0" stroke-width="10"/>
+                      ${d.eff > 0 ? `<circle cx="40" cy="40" r="30" fill="none" stroke="${ok ? '#10b981' : '#f59e0b'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.min(100, d.eff) / 100 * C} ${C}" transform="rotate(-90 40 40)"/>` : ''}
+                      <line x1="40" y1="3" x2="40" y2="17" stroke="#0c2d57" stroke-width="2" transform="rotate(288 40 40)"/>
+                      <text x="40" y="44" text-anchor="middle" font-size="13" font-weight="900" fill="#1e293b">${Math.round(d.eff)}%</text>
+                    </svg>
+                    <span class="text-xs font-black text-slate-800">${esc(d.name)}</span>
+                    <span class="text-[10px] font-extrabold ${ok ? 'text-emerald-700' : 'text-amber-700'}">${ok ? '✓ Capai std' : '▼ Di bawah std'}</span>
+                  </button>`;
               }).join('')}
             </div>
-            <div class="flex items-start justify-between gap-2 sm:gap-4 px-2 mt-2">
-              ${sorted.map(d => `
-                <div class="flex-1 text-center cursor-pointer" data-eff-bar="${esc(d.name)}">
-                  <div class="text-[10px] font-extrabold text-slate-700 truncate">${esc(d.name)}</div>
-                  <div class="text-[9px] font-semibold text-slate-400 tabular-nums">MP:${d.mp}</div>
-                </div>
-              `).join('')}
-            </div>
+            <p class="text-[10px] font-bold text-slate-400 mt-2">Urut dari efisiensi tertinggi. Garis pada cincin = standar 80%.</p>
           `;
           effDashChart.querySelectorAll('[data-eff-bar]').forEach(el => {
             el.addEventListener('click', () => openPerfModal(el.dataset.effBar));
@@ -3046,6 +3096,13 @@
         if (menu && btn && !menu.contains(e.target) && !btn.contains(e.target)) menu.classList.add('hidden');
       });
 
+      let resizeTimer, lastWidth = window.innerWidth;
+      window.addEventListener('resize', () => {
+        if (window.innerWidth === lastWidth) return;
+        lastWidth = window.innerWidth;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(renderDashboard, 200);
+      });
       $('btnOpenAllLinesPerf')?.addEventListener('click', () => openPerfModal(null));
       $('btnClosePerfModal')?.addEventListener('click', closePerfModal);
       $('perfModal')?.addEventListener('click', (e) => {
