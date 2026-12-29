@@ -614,13 +614,22 @@
 
   <!-- ==================== FIRST-LOGIN / CREATE LINE SETUP MODAL ==================== -->
   <div id="firstLoginSetupModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
-    <div class="modal-panel bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl flex flex-col gap-4">
+    <div class="modal-panel bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl flex flex-col gap-4 overflow-y-auto" style="max-height:92vh">
       <div class="flex items-start justify-between gap-2">
         <div>
           <h3 class="text-lg font-black text-[#0c2d57]">Create / Setup Line</h3>
           <p class="text-[11px] font-semibold text-slate-500">Enter your line name and initial target details.</p>
         </div>
         <button id="btnCloseLineSetupModal" type="button" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">Close</button>
+      </div>
+      <div id="oldLineBox" class="hidden flex-col gap-2 rounded-2xl border border-sky-200 bg-sky-50/70 p-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-black uppercase text-[#0c2d57]">Tambah line yang sudah ada</span>
+          <button id="btnOldLineAll" type="button" class="text-[10px] font-extrabold uppercase text-sky-700 underline">Pilih semua</button>
+        </div>
+        <div id="oldLineList" class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto"></div>
+        <p id="oldLineHint" class="text-[10px] font-bold text-slate-500"></p>
+        <button id="btnAddOldLines" type="button" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase transition disabled:opacity-40" disabled>Tambahkan line terpilih</button>
       </div>
       <form id="firstLoginSetupForm" class="grid grid-cols-2 gap-2.5 text-xs">
         <label class="col-span-2 flex flex-col gap-1">
@@ -2792,7 +2801,79 @@
       }
 
       // ==================== FIRST-LOGIN SETUP MODAL ====================
+      // Line dari tanggal lain yang belum ada di tanggal aktif (memakai data terakhirnya)
+      function getOldLines() {
+        const plain = (n) => String(n).toUpperCase().replace(/^LINE|[^A-Z0-9]/g, '');
+        const current = getActiveRecord().lines;
+        const names = new Set(current.map(l => plain(l.name)));
+        const found = new Map();
+        Object.keys(recordsByDate).filter(d => d !== activeDate).sort().forEach(d => {
+          (recordsByDate[d].lines || []).forEach(l => found.set(plain(l.name), { line: l, date: d }));
+        });
+        return [...found.entries()]
+          .filter(([key, { line }]) => {
+            if (names.has(key)) return false;
+            const info = getLineBaseInfo(line.name);
+            // Hindari dobel antara line normal (A1) dan sub-line A/B (A1A, A1B)
+            return !current.some(c => {
+              const ci = getLineBaseInfo(c.name);
+              return plain(ci.base) === plain(info.base) && ci.type !== info.type;
+            });
+          })
+          .map(([, v]) => v)
+          .sort((a, b) => a.line.name.localeCompare(b.line.name, 'en', { numeric: true }));
+      }
+
+      function updateOldLineButton() {
+        const count = $('oldLineList').querySelectorAll('input:checked').length;
+        $('btnAddOldLines').disabled = !count;
+        $('btnAddOldLines').textContent = count ? `Tambahkan ${count} line` : 'Tambahkan line terpilih';
+      }
+
+      function renderOldLines() {
+        const box = $('oldLineBox');
+        const byAdmin = currentUser?.role === 'admin';
+        box.classList.toggle('hidden', !byAdmin);
+        box.classList.toggle('flex', byAdmin);
+        if (!byAdmin) return;
+        const old = getOldLines();
+        $('oldLineList').innerHTML = old.map(({ line, date }) => `
+          <label class="cursor-pointer" title="${esc(line.buyer)} · ${esc(line.style)} · data terakhir ${esc(formatDateReadable(date))}">
+            <input type="checkbox" value="${esc(line.name)}" class="peer sr-only" />
+            <span class="inline-block px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-extrabold text-slate-700 peer-checked:bg-[#0c2d57] peer-checked:border-[#0c2d57] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400">${esc(line.name)}</span>
+          </label>`).join('');
+        $('oldLineHint').textContent = old.length
+          ? 'Buyer, style, MP, SMV, dan target mengikuti data terakhir. Output mulai dari 0.'
+          : 'Semua line yang pernah diinput sudah ada di tanggal ini.';
+        $('btnOldLineAll').classList.toggle('hidden', !old.length);
+        $('btnAddOldLines').classList.toggle('hidden', !old.length);
+        updateOldLineButton();
+      }
+
+      function addOldLines() {
+        if (currentUser?.role !== 'admin') return;
+        const picked = new Set([...$('oldLineList').querySelectorAll('input:checked')].map(i => i.value));
+        const templates = getOldLines().map(x => x.line).filter(l => picked.has(l.name));
+        if (!templates.length) return;
+        const rec = getActiveRecord();
+        getEmptyDayRecord(templates).lines.forEach(line => {
+          rec.lines.push(line);
+          rec.logs.unshift({
+            line: line.name,
+            change: `INPUT LINE (${currentUser.name})`,
+            total: 0,
+            time: new Date().toTimeString().slice(0, 8)
+          });
+        });
+        activeLineName = templates[0].name;
+        persistState();
+        closeFirstLoginSetupModal();
+        renderAll();
+        showToast(`${templates.length} line ditambahkan.`);
+      }
+
       function openFirstLoginSetupModal() {
+        renderOldLines();
         if ($('setupLineInput')) $('setupLineInput').value = '';
         if ($('setupLeader')) $('setupLeader').value = '';
         const byAdmin = currentUser?.role === 'admin';
@@ -3581,6 +3662,14 @@
       });
 
       // First-Login Setup Modal
+      $('oldLineList')?.addEventListener('change', updateOldLineButton);
+      $('btnOldLineAll')?.addEventListener('click', () => {
+        const boxes = [...$('oldLineList').querySelectorAll('input')];
+        const all = boxes.every(b => b.checked);
+        boxes.forEach(b => { b.checked = !all; });
+        updateOldLineButton();
+      });
+      $('btnAddOldLines')?.addEventListener('click', addOldLines);
       $('firstLoginSetupForm')?.addEventListener('submit', (e) => {
         e.preventDefault();
         if (!currentUser) return;
