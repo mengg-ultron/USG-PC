@@ -502,6 +502,10 @@
                 <button id="btnToggleEditLineInfo" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-[11px] font-extrabold uppercase">Edit Info</button>
               </div>
               <div class="grid grid-cols-2 gap-2 text-xs">
+                <div id="editNameWrap" class="hidden col-span-2 flex-col gap-1">
+                  <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Nama Line</span><input id="editName" maxlength="20" autocomplete="off" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-extrabold text-[#0c2d57] uppercase" /></label>
+                  <label id="editNameAllWrap" class="hidden items-center gap-1.5 text-[10px] font-bold text-slate-500"><input id="editNameAll" type="checkbox" checked /> Ganti juga di tanggal lain</label>
+                </div>
                 <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Buyer</span><input id="editBuyer" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Style</span><input id="editStyle" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Shift</span><select id="editShift" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold"><option value="pagi">Masuk Pagi</option><option value="siang">Masuk Siang</option></select></label>
@@ -2661,6 +2665,7 @@
         });
 
         const editFields = [
+          ['editName', line.name],
           ['editBuyer', line.buyer],
           ['editStyle', line.style],
           ['editLeader', line.leader],
@@ -2686,6 +2691,13 @@
           el.classList.toggle('bg-slate-100', !isEditingLineInfo);
           el.classList.toggle('bg-white', isEditingLineInfo);
         });
+
+        // Ganti nama line hanya untuk Admin
+        const canRename = currentUser?.role === 'admin';
+        $('editNameWrap').classList.toggle('hidden', !canRename);
+        $('editNameWrap').classList.toggle('flex', canRename);
+        $('editNameAllWrap').classList.toggle('hidden', !isEditingLineInfo);
+        $('editNameAllWrap').classList.toggle('flex', isEditingLineInfo);
 
         const toggleBtn = $('btnToggleEditLineInfo');
         if (toggleBtn) {
@@ -3457,6 +3469,37 @@
         }
       });
 
+      // Ganti nama line tanpa hapus: output, alasan loss, riwayat, dan akun line leader ikut pindah
+      function renameLine(oldName, newName, allDates) {
+        const plain = (n) => String(n).toUpperCase().replace(/^LINE|[^A-Z0-9]/g, '');
+        const dates = (allDates ? Object.keys(recordsByDate) : [activeDate])
+          .filter(d => recordsByDate[d]?.lines.some(l => l.name === oldName));
+        const info = getLineBaseInfo(newName);
+        for (const d of dates) {
+          const clash = recordsByDate[d].lines.find(l => {
+            if (l.name === oldName) return false;
+            const other = getLineBaseInfo(l.name);
+            return plain(l.name) === plain(newName) || (plain(other.base) === plain(info.base) && other.type !== info.type);
+          });
+          if (clash) {
+            showToast(`Tidak bisa: bentrok dengan ${clash.name} (${formatDateReadable(d)}).`);
+            return false;
+          }
+        }
+        dates.forEach(d => {
+          const rec = recordsByDate[d];
+          rec.lines.find(l => l.name === oldName).name = newName;
+          (rec.logs || []).forEach(x => { if (x.line === oldName) x.line = newName; });
+          rec.lines.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+        });
+        // Akun hanya dipindah jika nama lama sudah tidak dipakai di tanggal mana pun
+        if (!Object.values(recordsByDate).some(r => r.lines.some(l => l.name === oldName))) {
+          [...accounts, currentUser].forEach(a => { if (a && a.assignedLine === oldName) a.assignedLine = newName; });
+        }
+        activeLineName = newName;
+        return true;
+      }
+
       $('lineInfoForm')?.addEventListener('submit', (e) => {
         e.preventDefault();
         if (!isEditingLineInfo) return;
@@ -3465,6 +3508,11 @@
         if (!line) {
           showToast('No active line found to update.');
           return;
+        }
+
+        const nextName = ($('editName')?.value || '').trim().toUpperCase().replace(/\|/g, '');
+        if (currentUser?.role === 'admin' && nextName && nextName !== line.name) {
+          if (!renameLine(line.name, nextName, $('editNameAll').checked)) return;
         }
 
         const nextBuyer = ($('editBuyer')?.value || '').trim().toUpperCase();
