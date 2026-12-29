@@ -112,10 +112,10 @@
 <style>
   #btnTv{position:fixed;right:16px;bottom:16px;z-index:50}
   @media (max-width:768px){#btnTv{display:none}}
-  #tv{position:fixed;inset:0;z-index:150;background:#0b1730;color:#fff;display:flex;flex-direction:column;padding:2vh 2vw;gap:2vh;overflow:hidden}
+  #tv{position:fixed;inset:0;z-index:150;background:#eef2f7;color:#0c2d57;display:flex;flex-direction:column;padding:2vh 2vw;gap:2vh;overflow:hidden}
   #tv header{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:2.2vw}
   #tvBody{flex:1;min-height:0;display:grid;gap:1.4vw}
-  .tvc{border-radius:1.2vw;padding:1.4vh 1.4vw;background:#16264a;display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
+  .tvc{border-radius:1vw;padding:1.4vh 1.2vw;background:#fff;border:1px solid #dbe3ee;box-shadow:0 .6vh 1.6vh -1vh rgba(12,45,87,.25);display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
   .tvc small{font-size:1.2vw;font-weight:700;opacity:.8}
   .tvc b{font-weight:900;line-height:1.1}
 </style>
@@ -1808,10 +1808,86 @@
           ${std ? `<div style="position:absolute;left:0;right:0;bottom:calc(${(std / max) * 100}% );border-top:2px dashed #fbbf24;z-index:1"></div>` : ''}
           ${items.map(x => `<div style="flex:1;min-width:0;display:flex;flex-direction:column">
               <div style="text-align:center;font-weight:900;font-size:${vertical ? '.8vw' : '1.1vw'};white-space:nowrap">${x.text}</div>
-              <div style="flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;gap:2px">${x.target !== undefined ? bar(x.target, '#475569') : ''}${bar(x.value, x.color)}</div>
+              <div style="flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;gap:2px">${x.target !== undefined ? bar(x.target, '#cbd5e1') : ''}${bar(x.value, x.color)}</div>
             </div>`).join('')}
           </div>
           <div style="display:flex;gap:.4vw">${items.map(x => `<div style="flex:1;min-width:0;text-align:center;font-weight:800;font-size:${vertical ? '.8vw' : '1.1vw'};${vertical ? 'writing-mode:vertical-rl;height:8vh;margin:auto' : ''}">${esc(x.label)}</div>`).join('')}</div></div>`;
+      }
+
+      // Donut komposisi output untuk TV
+      function tvDonut(data) {
+        const { parts } = shareParts(data);
+        const total = data.reduce((n, d) => n + d.actual, 0);
+        const C = 2 * Math.PI * 70;
+        let at = 0;
+        const arcs = parts.map(p => {
+          const len = p.value / total * C;
+          const arc = `<circle cx="90" cy="90" r="70" fill="none" stroke="${p.color}" stroke-width="28" stroke-dasharray="${Math.max(0.5, len - (parts.length > 1 ? 2 : 0))} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 90 90)"/>`;
+          at += len;
+          return arc;
+        }).join('');
+        return `<div class="tvc" style="justify-content:flex-start;gap:1vh"><small>Komposisi output (PCS)</small>
+          <svg viewBox="0 0 180 180" style="flex:1;min-height:0;width:100%"><circle cx="90" cy="90" r="70" fill="none" stroke="#e2e8f0" stroke-width="28"/>${arcs}
+            <text x="90" y="97" text-anchor="middle" font-size="26" font-weight="900" fill="#0c2d57">${fmt(total)}</text></svg>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6vh 1vw;font-size:1vw;font-weight:800">${parts.map(p =>
+            `<div style="display:flex;align-items:center;gap:.4vw"><span style="width:.8vw;height:.8vw;border-radius:50%;background:${p.color}"></span>${esc(p.name)}<span style="margin-left:auto">${fmt(p.value)}</span></div>`).join('')}</div></div>`;
+      }
+
+      // Batang output di dalam batang target, sama seperti All Lines Performance
+      function tvBars(data) {
+        const max = Math.max(1, ...data.map(d => Math.max(d.actual, d.target)));
+        return `<div class="tvc" style="justify-content:flex-start;gap:1vh"><small>Output vs target per line (PCS)</small>
+          <div style="flex:1;min-height:0;display:flex;gap:.6vw">${data.map(d => `
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center">
+              <b style="font-size:1.2vw;color:${d.isBehind ? '#e11d48' : '#047857'}">${fmt(d.actual)}</b>
+              <span style="font-size:.8vw;font-weight:700;color:#94a3b8">/ ${fmt(d.target)}</span>
+              <div style="flex:1;min-height:0;width:100%;position:relative;border-bottom:2px solid #cbd5e1">
+                <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:70%;max-width:3vw;height:${d.target / max * 100}%;background:#e0f2fe;border:1px solid #bae6fd;border-radius:.5vw .5vw 0 0"></div>
+                <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:28%;max-width:1.2vw;height:${d.actual / max * 100}%;background:linear-gradient(to top,${d.isBehind ? '#e11d48,#fb923c' : '#059669,#5eead4'});border-radius:.3vw .3vw 0 0"></div>
+              </div>
+              <b style="font-size:1vw;margin-top:.5vh">${esc(d.name)}</b>
+            </div>`).join('')}</div></div>`;
+      }
+
+      // Cincin efisiensi, sama seperti Efficiency Dashboard
+      function tvRings(data) {
+        const C = 2 * Math.PI * 30;
+        const cols = data.length > 8 ? Math.ceil(data.length / 2) : Math.max(1, data.length);
+        return `<div class="tvc" style="justify-content:flex-start;gap:1vh"><small>Efficiency per line (garis pada cincin = standar 80%)</small>
+          <div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:.6vh .5vw">${[...data].sort((a, b) => b.eff - a.eff).map(d => `
+            <div style="min-height:0;display:flex;flex-direction:column;align-items:center">
+              <svg viewBox="0 0 80 80" style="flex:1;min-height:0;width:100%">
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#e2e8f0" stroke-width="10"/>
+                ${d.eff > 0 ? `<circle cx="40" cy="40" r="30" fill="none" stroke="${d.eff >= 80 ? '#10b981' : '#f59e0b'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.min(100, d.eff) / 100 * C} ${C}" transform="rotate(-90 40 40)"/>` : ''}
+                <line x1="40" y1="3" x2="40" y2="17" stroke="#0c2d57" stroke-width="2" transform="rotate(288 40 40)"/>
+                <text x="40" y="45" text-anchor="middle" font-size="15" font-weight="900" fill="#1e293b">${Math.round(d.eff)}%</text>
+              </svg>
+              <b style="font-size:1vw">${d.eff >= 80 ? '✓ ' : '▼ '}${esc(d.name)}</b>
+            </div>`).join('')}</div></div>`;
+      }
+
+      // Kotak status line: angka besar dengan grafik output per jam di belakangnya
+      function tvTile({ l, m }) {
+        const st = lineStatus(m.actual, Number(l.target) || 0, m.variance).text;
+        const [color, icon] = st === 'Complete' ? ['#047857', '✓'] : st === 'Attention' ? ['#e11d48', '▼'] : ['#1d4ed8', '●'];
+        const start = Math.max(1, Math.floor(Number(l.startHr) || 1));
+        const hours = m.slots.filter((v, i) => v > 0 || start + i <= getActiveHour());
+        const values = hours.length > 1 ? hours : [hours[0] || 0, hours[0] || 0];
+        const top = Math.max(1, m.exactPerHour, ...values) * 1.15;
+        const x = (i) => i / (values.length - 1) * 100;
+        const y = (v) => 60 - v / top * 58;
+        const line = values.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join('');
+        return `<div class="tvc" style="position:relative;padding:0;justify-content:flex-start">
+          <svg viewBox="0 0 100 60" preserveAspectRatio="none" style="position:absolute;left:0;bottom:0;width:100%;height:62%">
+            <path d="${line}L100,60L0,60Z" fill="${color}" fill-opacity=".14"/>
+            <path d="${line}" fill="none" stroke="${color}" stroke-opacity=".65" stroke-width="2" vector-effect="non-scaling-stroke"/>
+            <line x1="0" x2="100" y1="${y(m.exactPerHour)}" y2="${y(m.exactPerHour)}" stroke="#64748b" stroke-width="1" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div style="position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:1vh .6vw;text-shadow:0 0 .6vw #fff,0 0 .3vw #fff">
+            <b style="font-size:1.4vw;color:#1e293b">${esc(l.name)}</b>
+            <div style="text-align:center;color:${color}"><b style="font-size:3.2vw">${fmt(m.actual)}</b><span style="font-size:1.1vw;font-weight:800"> / ${fmt(l.target)}</span></div>
+            <div style="font-size:.95vw;font-weight:800;color:#334155">EFF ${formatEff(m.eff)} · <span style="color:${color}">${icon} ${st}</span></div>
+          </div></div>`;
       }
 
       function tvSlides() {
@@ -1820,47 +1896,42 @@
         if (tvDate && !recordsByDate[tvDate]?.lines.length) {
           return [{ title: 'Ringkasan Produksi', cols: '1fr', rows: '1fr', html: '<div class="tvc" style="text-align:center"><b style="font-size:3vw">Tidak ada data pada tanggal ini</b></div>' }];
         }
-        const rows = getActiveRecord().lines.map(l => ({ l, m: calcLineMetrics(l, getActiveHour()) }));
+        const activeHr = getActiveHour();
+        const lines = getActiveRecord().lines;
+        const rows = lines.map(l => ({ l, m: calcLineMetrics(l, activeHr) }));
+        const groups = aggregateLinesForPeriod('daily');
         const sum = (f) => rows.reduce((n, x) => n + (Number(f(x)) || 0), 0);
         const plan = sum(x => x.l.target), actual = sum(x => x.m.actual), avail = sum(x => x.m.availableMins);
         const eff = avail > 0 ? Math.min(150, Math.round((sum(x => x.m.producedMins) / avail) * 10000) / 100) : 0;
-        const card = (label, value, color) => `<div class="tvc" style="background:${color};text-align:center"><small>${label}</small><b style="font-size:3vw">${value}</b></div>`;
+        const card = (label, value, from, to) => `<div class="tvc" style="background:linear-gradient(135deg,${from},${to});border:0;color:#fff;text-align:center"><small>${label}</small><b style="font-size:3vw">${value}</b></div>`;
 
-        const hourly = Array.from({ length: Math.max(8, ...rows.map(x => Math.ceil(Number(x.l.wh) || 8))) }, (_, i) => {
-          let target = 0, out = 0;
-          rows.forEach(({ l }) => {
-            const slots = normalizeHourlyArray(l.hourlyActuals, l.wh);
-            if (i < slots.length) { target += (Number(l.target) || 0) / (Number(l.wh) || 8); out += Number(slots[i]) || 0; }
-          });
-          return { label: `HR ${i + 1}`, value: out, target, text: out ? fmt(out) : '-', color: out >= target ? '#10b981' : '#f43f5e' };
-        });
-        const slides = [{ title: 'Ringkasan Produksi', cols: 'repeat(6, minmax(0,1fr))', rows: '24vh minmax(0,1fr)', html:
-          card('Daily Plan', fmt(plan), '#1e4d8c') + card('Komitmen', fmt(sum(x => x.l.commit)), '#b45309') + card('Actual Output', fmt(actual), '#047857')
-          + card('Achievement', `${plan > 0 ? Math.round((actual / plan) * 100) : 0}%`, '#4338ca') + card('Efficiency', formatEff(eff), eff >= 80 ? '#047857' : '#9f1239')
-          + card('Productivity', productivityText(rows.map(x => x.l)), '#0369a1')
-          + `<div style="grid-column:1/-1;display:grid;min-height:0">${tvChart('Output per jam (abu-abu = target, warna = output)', hourly, Math.max(1, ...hourly.map(h => Math.max(h.value, h.target))))}</div>` }];
+        const slides = [{ title: 'Ringkasan Produksi', cols: 'repeat(6, minmax(0,1fr))', rows: '18vh minmax(0,1fr)', html:
+          card('Daily Plan', fmt(plan), '#1e3a6e', '#3b6fb6') + card('Komitmen', fmt(sum(x => x.l.commit)), '#b45309', '#f59e0b') + card('Actual Output', fmt(actual), '#065f46', '#10b981')
+          + card('Achievement', `${plan > 0 ? Math.round((actual / plan) * 100) : 0}%`, '#4338ca', '#818cf8') + card('Efficiency', formatEff(eff), '#6b21a8', '#c084fc')
+          + card('Productivity', productivityText(lines), '#0369a1', '#22b8e6')
+          + `<div class="tvc" style="grid-column:span 4;justify-content:flex-start;gap:1vh"><small>Output per jam · garis putus-putus = target · titik hijau capai, merah di bawah target</small><div id="tvTrend" style="flex:1;min-height:0"></div></div>`
+          + `<div style="grid-column:span 2;display:grid;min-height:0">${tvDonut(groups)}</div>`,
+          after: () => {
+            const el = $('tvTrend'), scale = window.innerWidth / 1200;
+            drawTrendChart(el, hourlyPoints(lines, activeHr), activeHr, 0, { W: el.clientWidth / scale, H: el.clientHeight / scale });
+          } }];
 
-        const effMax = Math.max(100, ...rows.map(x => x.m.eff));
-        const outMax = Math.max(1, ...rows.map(x => Math.max(x.m.actual, Number(x.l.target) || 0)));
-        slides.push({ title: 'Performa per Line', cols: '1fr', rows: 'repeat(2, minmax(0,1fr))', html:
-          tvChart('Efficiency per line (garis kuning = standar 80%)', rows.map(({ l, m }) => ({ label: l.name, value: m.eff, text: `${Math.round(m.eff)}%`, color: m.eff >= 80 ? '#10b981' : '#f59e0b' })), effMax, 80)
-          + tvChart('Output vs target per line (PCS)', rows.map(({ l, m }) => ({ label: l.name, value: m.actual, target: Number(l.target) || 0, text: fmt(m.actual), color: m.actual >= (Number(l.target) || 0) ? '#10b981' : '#38bdf8' })), outMax) });
+        slides.push({ title: 'Performa per Line', cols: '1fr', rows: 'repeat(2, minmax(0,1fr))', html: tvBars(groups) + tvRings(groups) });
 
-        for (let i = 0; i < rows.length; i += 20) {
-          slides.push({ title: 'Status Line', cols: 'repeat(5, minmax(0,1fr))', rows: 'repeat(4, minmax(0,1fr))', html: rows.slice(i, i + 20).map(({ l, m }) => {
-            const st = lineStatus(m.actual, Number(l.target) || 0, m.variance).text;
-            const color = st === 'Complete' ? '#047857' : st === 'Attention' ? '#9f1239' : '#1e4d8c';
-            return `<div class="tvc" style="background:${color}"><b style="font-size:1.8vw">${esc(l.name)}</b><b style="font-size:2.4vw">${fmt(m.actual)} <span style="font-size:1.2vw">/ ${fmt(l.target)}</span></b><small>EFF ${formatEff(m.eff)} · ${st}</small></div>`;
-          }).join('') });
+        for (let i = 0; i < rows.length; i += 24) {
+          slides.push({ title: 'Status Line', cols: 'repeat(6, minmax(0,1fr))', rows: 'repeat(4, minmax(0,1fr))', html: rows.slice(i, i + 24).map(tvTile).join('') });
         }
 
         const behind = rows.filter(x => x.m.variance < 0 && x.m.actual < (Number(x.l.target) || 0)).sort((a, b) => a.m.variance - b.m.variance).slice(0, 5);
+        const worst = Math.max(1, ...behind.map(x => -x.m.variance));
         const loss = {};
         rows.forEach(({ l }) => (l.loss || []).forEach(r => { if (r) loss[r] = (loss[r] || 0) + 1; }));
         const lossItems = Object.entries(loss).sort((a, b) => b[1] - a[1]).map(([r, n]) => ({ label: r, value: n, text: `${n} jam`, color: '#a855f7' }));
         slides.push({ title: 'Prioritas dan Alasan Loss', cols: 'repeat(2, minmax(0,1fr))', rows: '1fr', html:
           `<div class="tvc" style="justify-content:flex-start;gap:1.2vh"><small>Top 5 line tertinggal</small>${behind.map(({ l, m }, i) =>
-            `<div style="flex:1;max-height:14vh;display:flex;justify-content:space-between;align-items:center;background:#7f1d3a;border-radius:1vw;padding:0 1.2vw"><b style="font-size:2vw">${i + 1}. ${esc(l.name)}</b><b style="font-size:2.2vw">${fmt(m.variance)} PCS</b></div>`).join('') || '<b style="font-size:2vw;margin:auto">Tidak ada line yang tertinggal</b>'}</div>`
+            `<div style="flex:1;max-height:14vh;display:flex;flex-direction:column;justify-content:center;gap:.8vh;border:1px solid #fecdd3;border-radius:1vw;padding:0 1.2vw">
+              <div style="display:flex;justify-content:space-between"><b style="font-size:1.8vw">${i + 1}. ${esc(l.name)}</b><b style="font-size:2vw;color:#e11d48">${fmt(m.variance)} PCS</b></div>
+              <div style="height:1vh;background:#ffe4e6;border-radius:1vh"><div style="height:100%;width:${-m.variance / worst * 100}%;background:#f43f5e;border-radius:1vh"></div></div></div>`).join('') || '<b style="font-size:2vw;margin:auto">Tidak ada line yang tertinggal</b>'}</div>`
           + (lossItems.length ? tvChart('Alasan loss (jumlah jam)', lossItems, lossItems[0].value) : '<div class="tvc" style="text-align:center"><small>Alasan loss belum diisi</small></div>') });
         return slides;
       }
@@ -1872,6 +1943,7 @@
         $('tvBody').style.gridTemplateColumns = sl.cols;
         $('tvBody').style.gridTemplateRows = sl.rows;
         $('tvBody').innerHTML = sl.html;
+        sl.after?.();
       }
       let tvPaused = false;
       // Ganti slide manual; hitungan 12 detik diulang dari awal
@@ -1901,7 +1973,7 @@
         renderAll();
       }
       function tvStart() {
-        document.body.insertAdjacentHTML('beforeend', '<div id="tv"><header><span id="tvTitle"></span><input id="tvDate" type="date" style="font-size:1.3vw;font-weight:800;padding:.6vh 1vw;border-radius:99px;background:#24406f;color:#fff;color-scheme:dark" /><span id="tvInfo" style="opacity:.7;font-size:1.5vw"></span><button id="tvClose" type="button" style="font-size:1.4vw;opacity:.7">✕ Keluar</button></header><div id="tvBody"></div></div>');
+        document.body.insertAdjacentHTML('beforeend', '<div id="tv"><header><span id="tvTitle"></span><input id="tvDate" type="date" style="font-size:1.3vw;font-weight:800;padding:.6vh 1vw;border-radius:99px;background:#fff;color:#0c2d57;border:1px solid #cbd5e1" /><span id="tvInfo" style="opacity:.7;font-size:1.5vw"></span><button id="tvClose" type="button" style="font-size:1.4vw;opacity:.7">✕ Keluar</button></header><div id="tvBody"></div></div>');
         tvPage = 0;
         tvPaused = false;
         tvPrevDate = activeDate;
@@ -1996,17 +2068,23 @@
       }
 
       let donutPick = null; // bagian donut yang sedang dipilih (tetap saat data disegarkan)
+      // 6 line dengan output terbanyak, sisanya "Lainnya"
+      function shareParts(data) {
+        const colors = ['#2a78d6', '#1baf7a', '#eda100', '#008300', '#4a3aa7', '#e34948'];
+        const sorted = data.filter(d => d.actual > 0).sort((a, b) => b.actual - a.actual);
+        const parts = sorted.slice(0, 6).map((d, i) => ({ name: d.name, value: d.actual, color: colors[i] }));
+        const rest = sorted.slice(6).reduce((n, d) => n + d.actual, 0);
+        if (rest) parts.push({ name: 'Lainnya', value: rest, color: '#94a3b8' });
+        return { sorted, parts };
+      }
+
       // Donut: porsi output per line (6 terbesar, sisanya digabung "Lainnya")
       function renderShareDonut() {
         const box = $('shareDonut');
         const data = aggregateLinesForPeriod('daily');
         const total = data.reduce((n, d) => n + d.actual, 0);
         const target = data.reduce((n, d) => n + d.target, 0);
-        const colors = ['#2a78d6', '#1baf7a', '#eda100', '#008300', '#4a3aa7', '#e34948'];
-        const sorted = data.filter(d => d.actual > 0).sort((a, b) => b.actual - a.actual);
-        const parts = sorted.slice(0, 6).map((d, i) => ({ name: d.name, value: d.actual, color: colors[i] }));
-        const rest = sorted.slice(6).reduce((n, d) => n + d.actual, 0);
-        if (rest) parts.push({ name: 'Lainnya', value: rest, color: '#94a3b8' });
+        const { sorted, parts } = shareParts(data);
         const pick = parts.find(p => p.name === donutPick);
         const C = 2 * Math.PI * 70;
         let at = 0;
@@ -2038,9 +2116,9 @@
 
       // Grafik area output vs target per jam (dipakai di dashboard dan popup line)
       let trendSeq = 0;
-      function drawTrendChart(el, points, activeHr, targetPerHr) {
+      function drawTrendChart(el, points, activeHr, targetPerHr, size) {
         const n = points.length, gid = 'trendFill' + (++trendSeq);
-        const W = Math.max(n * 52 + 60, el.clientWidth || 800), H = 290;
+        const W = size ? size.W : Math.max(n * 52 + 60, el.clientWidth || 800), H = size ? size.H : 290;
         const L = 46, R = 14, T = 26, B = 58;
         const top = Math.max(...points.map(p => Math.max(p.value, p.target)), 10) * 1.15;
         const x = (i) => L + (W - L - R) * (i + 0.5) / n;
@@ -2054,14 +2132,14 @@
         const shown = points.slice(0, points.reduce((last, p, i) => p.future ? last : i + 1, 0)).map(p => p.value);
         const line = curve(shown);
         el.innerHTML = `
-          <div class="flex flex-wrap items-center justify-end gap-3 text-[10px] font-bold text-slate-500 mb-1">
+          <div class="${size ? 'hidden' : 'flex'} flex-wrap items-center justify-end gap-3 text-[10px] font-bold text-slate-500 mb-1">
             <span class="inline-flex items-center gap-1"><span class="w-4 border-t-2 border-dashed border-slate-500"></span> Target/Hr (${fmt(targetPerHr)})</span>
             <span class="inline-flex items-center gap-1"><span class="w-4 h-1 rounded bg-blue-600"></span> Output</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> &#10003; capai target</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> di bawah target</span>
           </div>
-          <div class="overflow-x-auto">
-            <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Output dan target per jam">
+          <div class="overflow-x-auto" style="${size ? 'height:100%' : ''}">
+            <svg width="${size ? '100%' : W}" height="${size ? '100%' : H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Output dan target per jam">
               <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a78d6" stop-opacity=".45"/><stop offset="1" stop-color="#2a78d6" stop-opacity=".03"/></linearGradient></defs>
               ${[0, .25, .5, .75, 1].map(f => `<line x1="${L}" x2="${W - R}" y1="${y(top * f)}" y2="${y(top * f)}" stroke="#e2e8f0"/><text x="${L - 8}" y="${y(top * f) + 3}" text-anchor="end" font-size="10" fill="#94a3b8">${fmt(Math.round(top * f))}</text>`).join('')}
               ${shown.length ? `<path d="${line}L${x(shown.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="url(#${gid})"/>` : ''}
@@ -2083,6 +2161,23 @@
             </svg>
           </div>
         `;
+      }
+
+      // Total output dan target semua line per jam (memperhitungkan jam mulai tiap line)
+      function hourlyPoints(lines, activeHr) {
+        const n = Math.max(1, ...lines.map(l => Math.max(Math.ceil(Number(l.wh) || 8), Math.ceil(Number(l.endHr) || 0))));
+        const points = Array.from({ length: n }, (_, i) => ({ hr: i + 1, value: 0, target: 0, future: i + 1 > activeHr }));
+        lines.forEach(l => {
+          const offset = Math.max(1, Math.floor(Number(l.startHr) || 1)) - 1;
+          const perHour = calcLineMetrics(l, activeHr).exactPerHour;
+          normalizeHourlyArray(l.hourlyActuals, l.wh).forEach((v, i) => {
+            const p = points[offset + i];
+            if (!p) return;
+            p.target += perHour;
+            if (!p.future) p.value += v;
+          });
+        });
+        return points;
       }
 
       // Titik grafik per jam untuk satu line
@@ -2335,28 +2430,9 @@
         if (!hasAnyOutputOrLines) {
           hourlyBarChartEl.innerHTML = `<div class="h-56 flex items-center justify-center text-xs font-bold text-slate-400 border-b-2 border-slate-200">Belum ada data produksi per jam. Grafik akan terisi otomatis setelah data diinput.</div>`;
         } else {
-          const maxSlots = Math.max(1, ...lines.map(l => Math.max(Math.ceil(Number(l.wh) || 8), Math.ceil(Number(l.endHr) || 0))));
-          const hrTotals = Array(maxSlots).fill(0);
-          const hrTargets = Array(maxSlots).fill(0);
-          lines.forEach(l => {
-            const slots = normalizeHourlyArray(l.hourlyActuals, l.wh);
-            const startHr = Math.max(1, Math.floor(Number(l.startHr) || 1));
-            const offset = startHr - 1;
-            const lineExactPerHr = calcLineMetrics(l, activeHr).exactPerHour;
-            for (let i = 0; i < slots.length; i++) {
-              const targetHrIdx = offset + i;
-              if (targetHrIdx < maxSlots) {
-                hrTargets[targetHrIdx] += lineExactPerHr;
-                if ((targetHrIdx + 1) <= activeHr) {
-                  hrTotals[targetHrIdx] += slots[i];
-                }
-              }
-            }
-          });
-          const displayTargetPerHr = Math.round(hrTargets[Math.min(maxSlots - 1, Math.max(0, activeHr - 1))] || 0);
-          drawTrendChart(hourlyBarChartEl, hrTotals.map((value, idx) => ({
-            hr: idx + 1, value, target: hrTargets[idx] || 0, future: idx + 1 > activeHr
-          })), activeHr, displayTargetPerHr);
+          const points = hourlyPoints(lines, activeHr);
+          const displayTargetPerHr = Math.round(points[Math.min(points.length - 1, Math.max(0, activeHr - 1))]?.target || 0);
+          drawTrendChart(hourlyBarChartEl, points, activeHr, displayTargetPerHr);
         }
 
         // All Lines Performance Chart
