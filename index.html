@@ -424,7 +424,7 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div class="lg:col-span-2 glass-card rounded-2xl p-5 flex flex-col gap-4">
+          <div class="lg:col-span-2 glass-card rounded-2xl p-5 flex flex-col gap-4 min-w-0">
             <div id="lineSubSwitchBar" class="hidden flex flex-wrap items-center gap-2 pb-2 border-b border-slate-200/80"></div>
             <div class="flex items-start justify-between gap-2">
               <div>
@@ -492,6 +492,10 @@
                 <button id="btnResetLine" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs uppercase">Reset Output</button>
                 <button id="btnDeleteLine" type="button" class="hidden flex-1 py-2.5 rounded-xl border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 font-extrabold text-xs uppercase">Hapus Line</button>
               </div>
+            </div>
+            <div id="opTrendWrap" class="flex-1 min-w-0 rounded-2xl bg-slate-50 border border-slate-200 p-3 flex flex-col gap-1">
+              <h4 id="opTrendTitle" class="text-xs font-black uppercase tracking-wider text-slate-700">Grafik Output per Jam</h4>
+              <div id="opTrend" class="min-w-0"></div>
             </div>
           </div>
 
@@ -2118,7 +2122,7 @@
       let trendSeq = 0;
       function drawTrendChart(el, points, activeHr, targetPerHr, size) {
         const n = points.length, gid = 'trendFill' + (++trendSeq);
-        const W = size ? size.W : Math.max(n * 52 + 60, el.clientWidth || 800), H = size ? size.H : 290;
+        const W = size ? size.W : Math.max(n * 52 + 60, el.clientWidth || 800), H = size ? size.H : Number(el.dataset.h) || 290;
         const L = 46, R = 14, T = 26, B = 58;
         const top = Math.max(...points.map(p => Math.max(p.value, p.target)), 10) * 1.15;
         const x = (i) => L + (W - L - R) * (i + 0.5) / n;
@@ -2812,6 +2816,13 @@
                 <span class="text-[10px] font-semibold text-slate-400 tabular-nums">${esc(x.time)}</span>
               </div>
             `).join('');
+
+        // Grafik per jam line terpilih; tingginya mengisi sisa ruang kartu
+        const trend = $('opTrend');
+        trend.innerHTML = '';
+        trend.dataset.h = Math.min(460, Math.max(290, $('opTrendWrap').clientHeight - 70));
+        $('opTrendTitle').textContent = `Grafik Output per Jam — ${line.name}`;
+        drawLineTrend(trend, line, getActiveHour());
       }
 
       // ==================== ACCOUNTS MODAL (WITH ADMIN SWAP/REASSIGN) ====================
@@ -3275,7 +3286,7 @@
         if (window.innerWidth === lastWidth) return;
         lastWidth = window.innerWidth;
         clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(renderDashboard, 200);
+        resizeTimer = setTimeout(() => { renderDashboard(); if (currentUser) renderOperatorHub(); }, 200);
       });
       $('btnOpenAllLinesPerf')?.addEventListener('click', () => openPerfModal(null));
       $('btnClosePerfModal')?.addEventListener('click', closePerfModal);
