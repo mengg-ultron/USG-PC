@@ -254,7 +254,7 @@
           <div class="kpi-watermark bg-indigo-200"></div>
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Achievement</div>
           <div id="kpiAchievement" class="text-3xl sm:text-4xl font-black text-indigo-700 tabular-nums mt-2 leading-none">0%</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">vs Daily Target</div>
+          <div class="text-[10px] font-bold text-slate-500 mt-1.5">vs Total Komitmen</div>
         </div>
         <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Productivity</div>
@@ -772,7 +772,7 @@
             mp: Math.max(1, Number(l.mp) || 1),
             smv: Math.max(0.1, Number(l.smv) || 1),
             target: Math.max(0, Number(l.target) || 0),
-            wh: Math.min(12, Math.max(0.5, Number(l.wh) || 8)),
+            wh: Math.min(MAX_HR, Math.max(0.5, Number(l.wh) || 8)),
             shift: l.shift || 'pagi',
             commit: Number(l.commit) || 0,
             pct: Number(l.pct) || 70,
@@ -891,8 +891,10 @@
         return dt.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
       }
 
+      const MAX_HR = 15; // HR 15 = 21.00 - 22.00
+
       function normalizeHourlyArray(arr, wh) {
-        const len = Math.max(1, Math.min(12, Math.ceil(Number(wh) || 8)));
+        const len = Math.max(1, Math.min(MAX_HR, Math.ceil(Number(wh) || 8)));
         const src = Array.isArray(arr) ? arr : [];
         const out = [];
         for (let i = 0; i < len; i++) out.push(Math.max(0, Math.round(Number(src[i]) || 0)));
@@ -932,7 +934,7 @@
         const startH = 6 + Number(hrNum);
         const endH = startH + 1;
         const pad = (n) => String(n).padStart(2, '0');
-        return `${pad(startH)}:00 - ${pad(endH)}:00`;
+        return `${pad(startH % 24)}:00 - ${pad(endH % 24)}:00`;
       }
 
       function getActiveRecord() {
@@ -1213,11 +1215,11 @@
           : 8;
         // Jika tanggal yang dipilih bukan hari ini (arsip), tampilkan penuh sesuai jam kerja
         if (activeDate !== todayKey) {
-          return Math.min(12, maxWh);
+          return Math.min(MAX_HR, maxWh);
         }
         const h = new Date().getHours();
         if (h < 7) return 1;
-        return Math.min(Math.min(12, maxWh), Math.max(1, h - 6));
+        return Math.min(Math.min(MAX_HR, maxWh), Math.max(1, h - 6));
       }
 
       const SHIFT_SIANG_START = 15; // jam mulai shift siang
@@ -1227,6 +1229,9 @@
         if (variance < 0) return { text: 'Attention', cls: 'bg-rose-100 text-rose-700' };
         return { text: 'On Progress', cls: 'bg-sky-100 text-sky-700' };
       }
+
+      // Acuan produksi: komitmen output; Daily Target dipakai hanya jika komitmen belum diisi
+      function goalOf(l) { return Number(l?.commit) || Number(l?.target) || 0; }
 
       function calcLineMetrics(line, hrOverride) {
         const wh = Math.max(0.5, Number(line.wh) || 8);
@@ -1243,9 +1248,9 @@
         const lastFilled = slots.reduce((last, v, i) => v > 0 ? i + 1 : last, 0);
         if (startHr === 1) elapsedHr = Math.max(elapsedHr, Math.min(wh, lastFilled));
         const hr = elapsedHr;
-        const exactPerHour = (Number(line.target) || 0) / wh;
+        const exactPerHour = (goalOf(line)) / wh;
         const perHour = Math.round(exactPerHour);
-        const presentTarget = Math.min(Number(line.target) || 0, Math.round(exactPerHour * hr));
+        const presentTarget = Math.min(goalOf(line), Math.round(exactPerHour * hr));
         const actual = slots.reduce((s, v) => s + (Number(v) || 0), 0);
 
         const mp = Math.max(1, Number(line.mp) || 1);
@@ -1335,7 +1340,7 @@
             const agg = map.get(groupKey);
             if (info.type === 'dual') agg.isDual = true;
             const m = calcLineMetrics(l, isTodayActive ? getActiveHour() : Number(l.wh) || 8);
-            agg.target += Number(l.target) || 0;
+            agg.target += goalOf(l);
             agg.actual += m.actual;
             agg.prodMins += m.producedMins;
             agg.availMins += m.availableMins;
@@ -1411,7 +1416,7 @@
           docPdf.setTextColor(30, 41, 59);
           docPdf.setFontSize(10);
           docPdf.setFont(undefined, 'bold');
-          docPdf.text(`Total Plan: ${fmt(totalPlan)} PCS   |   Actual Output: ${fmt(totalAct)} PCS   |   Gap: ${fmt(Math.max(0, totalPlan - totalAct))} PCS   |   Overall Efficiency: ${formatEff(avgEff)}`, 14, 34);
+          docPdf.text(`Total Komitmen: ${fmt(totalPlan)} PCS   |   Actual Output: ${fmt(totalAct)} PCS   |   Gap: ${fmt(Math.max(0, totalPlan - totalAct))} PCS   |   Overall Efficiency: ${formatEff(avgEff)}`, 14, 34);
 
           const bodyRows = aggData.map(d => [
             d.name,
@@ -1644,7 +1649,7 @@
         if (from > to) [from, to] = [to, from];
         const days = Object.keys(recordsByDate).filter(d => d >= from && d <= to);
         $('kpiProd').textContent = productivityText(days.flatMap(d => recordsByDate[d].lines.some(l => getLineFullDayActual(l) > 0) ? recordsByDate[d].lines : []));
-        let plan = 0, commit = 0, actual = 0, prod = 0, avail = 0, used = 0;
+        let goal = 0, plan = 0, commit = 0, actual = 0, prod = 0, avail = 0, used = 0;
         days.forEach(d => {
           const dayLines = recordsByDate[d].lines;
           if (dayLines.some(l => getLineFullDayActual(l) > 0)) used++;
@@ -1653,6 +1658,7 @@
             const m = calcLineMetrics(l, d === getTodayKey() ? Math.max(1, new Date().getHours() - 6) : Number(l.wh) || 8);
             plan += Number(l.target) || 0;
             commit += Number(l.commit) || 0;
+            goal += goalOf(l);
             actual += m.actual;
             prod += m.producedMins;
             avail += m.availableMins;
@@ -1663,8 +1669,9 @@
         $('kpiCommit').textContent = fmt(commit);
         $('kpiActual').textContent = fmt(actual);
         $('kpiActualSub').textContent = 'PCS Produced (Range)';
-        $('kpiGap').textContent = fmt(Math.max(0, plan - actual));
-        $('kpiAchievement').textContent = `${plan > 0 ? Math.round((actual / plan) * 100) : 0}%`;
+        $('kpiGap').textContent = fmt(Math.max(0, goal - actual));
+        setGapLabel(commit);
+        $('kpiAchievement').textContent = `${goal > 0 ? Math.round((actual / goal) * 100) : 0}%`;
         $('kpiEfficiency').textContent = formatEff(eff);
         $('rangeInfo').textContent = `Total ${used} hari kerja`;
       }
@@ -1748,7 +1755,7 @@
               'Target PCS': Number(l.target) || 0, Komitmen: Number(l.commit) || 0, 'Actual PCS': m.actual, 'Efficiency %': m.eff,
               'Mesin Jahit': Number(l.mc) || 0, 'Mesin Lembur': Number(l.otMc) || 0, 'Jam Lembur': Number(l.otHr) || 0,
               Productivity: machineShifts(l) > 0 ? Math.round((m.actual / machineShifts(l)) * 100) / 100 : '' };
-            for (let h = 0; h < 12; h++) row['HR' + (h + 1)] = hours[h] ?? '';
+            for (let h = 0; h < MAX_HR; h++) row['HR' + (h + 1)] = hours[h] ?? '';
             row['Alasan Loss'] = (l.loss || []).map((r, h) => r ? `HR${h + 1}: ${r}` : '').filter(Boolean).join('; ');
             rows.push(row);
           });
@@ -1778,7 +1785,7 @@
         const sum = {};
         Object.keys(recordsByDate).filter(d => d >= from && d <= to).forEach(d => {
           recordsByDate[d].lines.forEach(l => {
-            const perHour = (Number(l.target) || 0) / (Number(l.wh) || 8);
+            const perHour = (goalOf(l)) / (Number(l.wh) || 8);
             const hours = normalizeHourlyArray(l.hourlyActuals, l.wh);
             (l.loss || []).forEach((reason, i) => {
               if (!reason || i >= hours.length) return;
@@ -1872,7 +1879,7 @@
 
       // Kotak status line: angka besar dengan grafik output per jam di belakangnya
       function tvTile({ l, m }) {
-        const st = lineStatus(m.actual, Number(l.target) || 0, m.variance).text;
+        const st = lineStatus(m.actual, goalOf(l), m.variance).text;
         const [color, icon] = st === 'Complete' ? ['#047857', '✓'] : st === 'Attention' ? ['#e11d48', '▼'] : ['#1d4ed8', '●'];
         const start = Math.max(1, Math.floor(Number(l.startHr) || 1));
         const hours = m.slots.filter((v, i) => v > 0 || start + i <= getActiveHour());
@@ -1889,7 +1896,7 @@
           </svg>
           <div style="position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:1vh .6vw;text-shadow:0 0 .6vw #fff,0 0 .3vw #fff">
             <b style="font-size:1.4vw;color:#1e293b">${esc(l.name)}</b>
-            <div style="text-align:center;color:${color}"><b style="font-size:3.2vw">${fmt(m.actual)}</b><span style="font-size:1.1vw;font-weight:800"> / ${fmt(l.target)}</span></div>
+            <div style="text-align:center;color:${color}"><b style="font-size:3.2vw">${fmt(m.actual)}</b><span style="font-size:1.1vw;font-weight:800"> / ${fmt(goalOf(l))}</span></div>
             <div style="font-size:.95vw;font-weight:800;color:#334155">EFF ${formatEff(m.eff)} · <span style="color:${color}">${icon} ${st}</span></div>
           </div></div>`;
       }
@@ -1905,13 +1912,13 @@
         const rows = lines.map(l => ({ l, m: calcLineMetrics(l, activeHr) }));
         const groups = aggregateLinesForPeriod('daily');
         const sum = (f) => rows.reduce((n, x) => n + (Number(f(x)) || 0), 0);
-        const plan = sum(x => x.l.target), actual = sum(x => x.m.actual), avail = sum(x => x.m.availableMins);
+        const goal = sum(x => goalOf(x.l)), plan = sum(x => x.l.target), actual = sum(x => x.m.actual), avail = sum(x => x.m.availableMins);
         const eff = avail > 0 ? Math.min(150, Math.round((sum(x => x.m.producedMins) / avail) * 10000) / 100) : 0;
         const card = (label, value, from, to) => `<div class="tvc" style="background:linear-gradient(135deg,${from},${to});border:0;color:#fff;text-align:center"><small>${label}</small><b style="font-size:3vw">${value}</b></div>`;
 
         const slides = [{ title: 'Ringkasan Produksi', cols: 'repeat(6, minmax(0,1fr))', rows: '18vh minmax(0,1fr)', html:
           card('Daily Plan', fmt(plan), '#1e3a6e', '#3b6fb6') + card('Komitmen', fmt(sum(x => x.l.commit)), '#b45309', '#f59e0b') + card('Actual Output', fmt(actual), '#065f46', '#10b981')
-          + card('Achievement', `${plan > 0 ? Math.round((actual / plan) * 100) : 0}%`, '#4338ca', '#818cf8') + card('Efficiency', formatEff(eff), '#6b21a8', '#c084fc')
+          + card('Achievement', `${goal > 0 ? Math.round((actual / goal) * 100) : 0}%`, '#4338ca', '#818cf8') + card('Efficiency', formatEff(eff), '#6b21a8', '#c084fc')
           + card('Productivity', productivityText(lines), '#0369a1', '#22b8e6')
           + `<div class="tvc" style="grid-column:span 4;justify-content:flex-start;gap:1vh"><small>Output per jam · garis putus-putus = target · titik hijau capai, merah di bawah target</small><div id="tvTrend" style="flex:1;min-height:0"></div></div>`
           + `<div style="grid-column:span 2;display:grid;min-height:0">${tvDonut(groups)}</div>`,
@@ -1926,7 +1933,7 @@
           slides.push({ title: 'Status Line', cols: 'repeat(6, minmax(0,1fr))', rows: 'repeat(4, minmax(0,1fr))', html: rows.slice(i, i + 24).map(tvTile).join('') });
         }
 
-        const behind = rows.filter(x => x.m.variance < 0 && x.m.actual < (Number(x.l.target) || 0)).sort((a, b) => a.m.variance - b.m.variance).slice(0, 5);
+        const behind = rows.filter(x => x.m.variance < 0 && x.m.actual < (goalOf(x.l))).sort((a, b) => a.m.variance - b.m.variance).slice(0, 5);
         const worst = Math.max(1, ...behind.map(x => -x.m.variance));
         const loss = {};
         rows.forEach(({ l }) => (l.loss || []).forEach(r => { if (r) loss[r] = (loss[r] || 0) + 1; }));
@@ -2022,13 +2029,19 @@
       }, true);
       document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && $('tv')) tvStop(); });
 
+      // Keterangan kartu gap: komitmen, atau daily plan jika komitmen belum diisi
+      function setGapLabel(commit) {
+        const label = $('kpiGap')?.nextElementSibling;
+        if (label) label.textContent = commit > 0 ? 'Remaining to Komitmen' : 'Remaining to Daily Plan';
+      }
+
       function renderDashboard() {
         renderDashboardBase();
         renderLossPareto();
         const lines = getActiveRecord().lines;
         const item = (name, sub, right, cls) => `<div class="rounded-xl border p-2.5 flex items-start justify-between gap-2 ${cls}"><div class="min-w-0"><div class="text-xs font-black text-slate-800">${esc(name)}</div><div class="text-[10px] font-bold text-slate-500">${esc(sub)}</div></div><div class="text-xs font-black text-right">${esc(right)}</div></div>`;
         const behind = lines.map(l => ({ l, m: calcLineMetrics(l, getActiveHour()) }))
-          .filter(x => x.m.variance < 0 && x.m.actual < (Number(x.l.target) || 0))
+          .filter(x => x.m.variance < 0 && x.m.actual < (goalOf(x.l)))
           .sort((a, b) => a.m.variance - b.m.variance).slice(0, 5);
         $('attCountBadge').textContent = behind.length;
         const worst = Math.max(1, ...behind.map(x => -x.m.variance));
@@ -2212,14 +2225,17 @@
 
         const totalPlan = lines.reduce((s, l) => s + (Number(l.target) || 0), 0);
         const totalActual = lines.reduce((s, l) => s + calcLineMetrics(l, activeHr).actual, 0);
-        const gap = Math.max(0, totalPlan - totalActual);
-        const ach = totalPlan > 0 ? Math.round((totalActual / totalPlan) * 100) : 0;
+        const totalCommit = lines.reduce((s, l) => s + (Number(l.commit) || 0), 0);
+        const totalGoal = lines.reduce((s, l) => s + goalOf(l), 0);
+        const gap = Math.max(0, totalGoal - totalActual);
+        const ach = lines.reduce((s, l) => s + goalOf(l), 0) > 0 ? Math.round((totalActual / lines.reduce((s, l) => s + goalOf(l), 0)) * 100) : 0;
         const avgEffTop = calcOverallEfficiency(lines, activeHr);
 
         $('kpiPlan').textContent = fmt(totalPlan);
         $('kpiActual').textContent = fmt(totalActual);
         $('kpiActualSub').textContent = `PCS Produced (up to HR ${activeHr})`;
         $('kpiGap').textContent = fmt(gap);
+        setGapLabel(totalCommit);
         $('kpiAchievement').textContent = `${ach}%`;
         $('kpiCommit').textContent = fmt(lines.reduce((s, l) => s + (Number(l.commit) || 0), 0));
         const kpiEffEl = $('kpiEfficiency');
@@ -2272,7 +2288,7 @@
               const gm = calcLineMetrics(gl, activeHr);
               actual += gm.actual;
               presentTarget += gm.presentTarget;
-              dailyTarget += Number(gl.target) || 0;
+              dailyTarget += goalOf(gl);
               totalMp += Number(gl.mp) || 0;
               totalProdMins += gm.producedMins;
               totalAvailMins += gm.availableMins;
@@ -2285,7 +2301,7 @@
             const isBehind = variance < 0;
             const perHour = maxWh > 0 ? Math.round(dailyTarget / maxWh) : 0;
             const pctOfPresent = presentTarget > 0 ? Math.min(100, Math.round((actual / presentTarget) * 100)) : 0;
-            const allDone = groupLines.every(gl => Number(gl.target) > 0 && calcLineMetrics(gl, activeHr).actual >= Number(gl.target));
+            const allDone = groupLines.every(gl => goalOf(gl) > 0 && calcLineMetrics(gl, activeHr).actual >= goalOf(gl));
             const cardStatus = lineStatus(allDone ? dailyTarget : Math.min(actual, dailyTarget - 1), dailyTarget, variance);
             const combinedMeta = { actual, presentTarget, eff, variance, perHour, wh: maxWh, hr: maxHr };
 
@@ -2307,8 +2323,8 @@
                   ${groupLines.map(gl => {
                     const partLabel = getLineBaseInfo(gl.name).part || gl.name;
                     const pm = calcLineMetrics(gl, activeHr);
-                    const st = lineStatus(pm.actual, Number(gl.target) || 0, pm.variance);
-                    const rangeTxt = `Shift ${gl.shift === 'siang' ? 'Siang' : 'Pagi'} · ${fmt(pm.actual)}/${fmt(gl.target)} PCS`;
+                    const st = lineStatus(pm.actual, goalOf(gl), pm.variance);
+                    const rangeTxt = `Shift ${gl.shift === 'siang' ? 'Siang' : 'Pagi'} · ${fmt(pm.actual)}/${fmt(goalOf(gl))} PCS`;
                     return `<div class="flex items-start justify-between gap-2 text-[10px]">
                       <p class="font-bold text-slate-500 truncate min-w-0"><span class="text-[#0c2d57] font-extrabold">${esc(partLabel)}:</span> ${esc(gl.buyer)} &middot; ${esc(gl.style)}</p>
                       <div class="text-right shrink-0 leading-tight">
@@ -2362,7 +2378,7 @@
                     ${fmt(actual)} <span class="text-sm font-bold text-slate-400">/ ${fmt(presentTarget)}</span>
                   </div>
                   <div class="text-right">
-                    <div class="text-[10px] font-bold uppercase text-slate-400 leading-none">Daily Target</div>
+                    <div class="text-[10px] font-bold uppercase text-slate-400 leading-none">Komitmen</div>
                     <div class="text-base font-black text-[#0c2d57] tabular-nums leading-tight">${fmt(dailyTarget)}</div>
                   </div>
                 </div>
@@ -2430,7 +2446,7 @@
 
         // Hourly Production (All Lines)
         const hourlyBarChartEl = $('hourlyBarChart');
-        const hasAnyOutputOrLines = lines.length > 0 && (lines.some(l => (Number(l.target) || 0) > 0) || lines.some(l => getLineFullDayActual(l) > 0));
+        const hasAnyOutputOrLines = lines.length > 0 && (lines.some(l => (goalOf(l)) > 0) || lines.some(l => getLineFullDayActual(l) > 0));
         if (!hasAnyOutputOrLines) {
           hourlyBarChartEl.innerHTML = `<div class="h-56 flex items-center justify-center text-xs font-bold text-slate-400 border-b-2 border-slate-200">Belum ada data produksi per jam. Grafik akan terisi otomatis setelah data diinput.</div>`;
         } else {
@@ -2681,23 +2697,23 @@
         }
         const m = calcLineMetrics(line, getActiveHour());
         const isBehind = m.variance < 0;
-        const pct = line.target > 0 ? Math.min(100, Math.round((m.actual / line.target) * 100)) : 0;
+        const pct = goalOf(line) > 0 ? Math.min(100, Math.round((m.actual / goalOf(line)) * 100)) : 0;
 
         $('opLineTitle').textContent = line.name;
         $('opLineMeta').textContent = `${line.buyer} · ${line.style} · LL: ${line.leader} · MP:${line.mp} · SMV:${line.smv} · EFF:${formatEff(m.eff)} · PROD:${productivityText([line])}`;
         const opStatusBadge = $('opStatusBadge');
         if (opStatusBadge) {
-          opStatusBadge.textContent = lineStatus(m.actual, Number(line.target) || 0, m.variance).text;
-          opStatusBadge.className = `px-3 py-1 rounded-full text-xs font-extrabold uppercase ${lineStatus(m.actual, Number(line.target) || 0, m.variance).cls}`;
+          opStatusBadge.textContent = lineStatus(m.actual, goalOf(line), m.variance).text;
+          opStatusBadge.className = `px-3 py-1 rounded-full text-xs font-extrabold uppercase ${lineStatus(m.actual, goalOf(line), m.variance).cls}`;
         }
         $('opActualCount').textContent = fmt(m.actual);
-        $('opTargetCount').textContent = `/ ${fmt(line.target)} PCS`;
+        $('opTargetCount').textContent = `/ ${fmt(goalOf(line))} PCS`;
         const opProgressBar = $('opProgressBar');
         if (opProgressBar) {
           opProgressBar.style.width = `${pct}%`;
           opProgressBar.className = `h-full rounded-full transition-all duration-300 ${isBehind ? 'bg-rose-500' : 'bg-emerald-500'}`;
         }
-        $('opGapText').textContent = `Gap: ${fmt(Math.max(0, (Number(line.target) || 0) - m.actual))} PCS`;
+        $('opGapText').textContent = `Gap: ${fmt(Math.max(0, (Number(line.commit) || goalOf(line)) - m.actual))} PCS`;
         $('opAchievedPct').textContent = `${pct}%`;
         $('opTargetPerHour').textContent = fmt(m.perHour);
         $('opPresentLabel').textContent = `Target (HR ${m.hr})`;
@@ -2709,7 +2725,7 @@
         $('opVarianceVal').textContent = isBehind ? fmt(m.variance) : `+${fmt(m.variance)}`;
 
         // Render Hour Selector Pills dengan rentang waktu
-        const maxHourSlot = Math.max(1, Math.min(12, Math.ceil(Number(line.wh) || 8)));
+        const maxHourSlot = Math.max(1, Math.min(MAX_HR, Math.ceil(Number(line.wh) || 8)));
         const startHrOffset = Math.max(1, Math.floor(Number(line.startHr) || 1));
         const clockHr = line.shift === 'siang' && activeDate === getTodayKey() ? new Date().getHours() - SHIFT_SIANG_START + 1 : getActiveHour();
         const activeHrNow = Math.min(maxHourSlot, Math.max(1, clockHr - startHrOffset + 1));
@@ -3105,7 +3121,7 @@
               const dmM = calcLineMetrics(dm, activeHr);
               totalAct += dmM.actual;
               totalPresentTgt += dmM.presentTarget;
-              totalDailyTgt += Number(dm.target) || 0;
+              totalDailyTgt += goalOf(dm);
               totalProd += dmM.producedMins;
               totalAvail += dmM.availableMins;
               totalMp += Number(dm.mp) || 0;
@@ -3121,7 +3137,7 @@
                       <div class="text-base font-black text-[#0c2d57]">${esc(dm.name)}</div>
                       <div class="text-[11px] font-bold text-slate-500">${esc(dm.buyer)} &middot; ${esc(dm.style)}</div>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${lineStatus(dmM.actual, Number(dm.target) || 0, dmM.variance).cls}">${lineStatus(dmM.actual, Number(dm.target) || 0, dmM.variance).text}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${lineStatus(dmM.actual, goalOf(dm), dmM.variance).cls}">${lineStatus(dmM.actual, goalOf(dm), dmM.variance).text}</span>
                   </div>
                   <div class="flex flex-col gap-0.5 text-[11px] font-semibold text-slate-600">
                     <div>MP: <strong>${dm.mp}</strong> &middot; SMV: <strong>${dm.smv}</strong> &middot; EFF: <strong class="${dmM.eff < 80 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(dmM.eff)}</strong></div>
@@ -3130,8 +3146,8 @@
                   <div class="flex items-baseline justify-between pt-1">
                     <div class="text-2xl font-black text-slate-800 tabular-nums">${fmt(dmM.actual)} <span class="text-xs font-bold text-slate-400">/ ${fmt(dmM.presentTarget)}</span></div>
                     <div class="text-right">
-                      <div class="text-[9px] font-bold uppercase text-slate-400">Daily Target</div>
-                      <div class="text-sm font-black text-[#0c2d57] tabular-nums">${fmt(dm.target)}</div>
+                      <div class="text-[9px] font-bold uppercase text-slate-400">Komitmen</div>
+                      <div class="text-sm font-black text-[#0c2d57] tabular-nums">${fmt(goalOf(dm))}</div>
                     </div>
                   </div>
                   <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
@@ -3156,7 +3172,7 @@
 
             kpisEl.innerHTML = `
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Total Actual / Tgt</div><div class="text-base sm:text-lg font-black text-slate-800 tabular-nums">${fmt(totalAct)} / ${fmt(totalPresentTgt)}</div></div>
-              <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Daily Target (A+B)</div><div class="text-base sm:text-lg font-black text-[#0c2d57] tabular-nums">${fmt(totalDailyTgt)}</div></div>
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Komitmen (A+B)</div><div class="text-base sm:text-lg font-black text-[#0c2d57] tabular-nums">${fmt(totalDailyTgt)}</div></div>
               <div class="rounded-xl ${isBehindTotal ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'} border p-2.5 text-center"><div class="text-[10px] font-bold uppercase opacity-75">Total Variance</div><div class="text-base sm:text-lg font-black tabular-nums">${isBehindTotal ? fmt(totalVar) : '+' + fmt(totalVar)}</div></div>
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-base sm:text-lg font-black ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
             `;
@@ -3402,8 +3418,8 @@
         const totalMp = Math.max(2, Number(line.mp) || 2);
         const mpA = Math.ceil(totalMp / 2);
         const mpB = Math.max(1, totalMp - mpA);
-        const targetA = calcAutoDailyTarget(mpA, line.wh, line.smv, line.pct) ?? Math.max(1, Math.round((Number(line.target) || 0) / 2));
-        const targetB = calcAutoDailyTarget(mpB, line.wh, line.smv, line.pct) ?? Math.max(1, (Number(line.target) || 0) - targetA);
+        const targetA = calcAutoDailyTarget(mpA, line.wh, line.smv, line.pct) ?? Math.max(1, Math.round((goalOf(line)) / 2));
+        const targetB = calcAutoDailyTarget(mpB, line.wh, line.smv, line.pct) ?? Math.max(1, (goalOf(line)) - targetA);
 
         // 1. Ubah line aktif menjadi sub-line A dengan output tetap aman
         line.name = lineAName;
@@ -3416,7 +3432,7 @@
         const nowHr = Math.max(1, getActiveHour());
         const bStartHr = nowHr > 1 ? nowHr : (line.startHr || 1);
         const bEndHr = Math.max(bStartHr, Number(line.endHr) || Number(line.wh) || 8);
-        const bWh = Math.max(0.5, Math.min(12, Math.round((bEndHr - bStartHr + 1) * 10) / 10));
+        const bWh = Math.max(0.5, Math.min(MAX_HR, Math.round((bEndHr - bStartHr + 1) * 10) / 10));
         const lineB = {
           name: lineBName,
           buyer: line.buyer,
@@ -3527,7 +3543,7 @@
           const eHr = parseDecimal($('editEndHr')?.value, NaN);
           if (Number.isFinite(sHr) && Number.isFinite(eHr) && eHr >= sHr) {
             const rawDur = (sHr % 1 === 0 && eHr % 1 === 0) ? (eHr - sHr + 1) : (eHr - sHr);
-            const dur = Math.max(0.5, Math.min(12, Math.round(rawDur * 10) / 10));
+            const dur = Math.max(0.5, Math.min(MAX_HR, Math.round(rawDur * 10) / 10));
             if ($('editWh')) $('editWh').value = dur;
             const auto = calcAutoDailyTarget($('editMp')?.value, dur, $('editSmv')?.value, $('editPct')?.value);
             if (auto !== null && $('editTarget')) $('editTarget').value = auto;
@@ -3620,7 +3636,7 @@
         line.target = Number.isFinite(parsedTarget) && parsedTarget >= 1 ? parsedTarget : line.target;
         line.startHr = Math.max(1, parsedStartHr);
         line.endHr = Math.max(line.startHr, parsedEndHr);
-        line.wh = Math.min(12, Math.max(0.5, parsedWh));
+        line.wh = Math.min(MAX_HR, Math.max(0.5, parsedWh));
         line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, line.wh);
 
         if (!Array.isArray(rec.logs)) rec.logs = [];
@@ -3641,7 +3657,7 @@
       $('opLossReason').addEventListener('change', (e) => {
         const line = getActiveRecord().lines.find(l => l.name === activeLineName);
         if (!currentUser || !line || !selectedInputHour) return;
-        const loss = Array.from({ length: 12 }, (_, i) => line.loss?.[i] || '');
+        const loss = Array.from({ length: MAX_HR }, (_, i) => line.loss?.[i] || '');
         loss[selectedInputHour - 1] = e.target.value;
         line.loss = loss;
         persistState();
@@ -3819,7 +3835,7 @@
         const style = ($('setupStyle')?.value || '').trim().toUpperCase() || 'STYLE';
         const mp = Math.max(1, parseInt($('setupMp')?.value, 10) || 25);
         const smv = Math.max(0.1, parseDecimal($('setupSmv')?.value, 12));
-        const wh = Math.min(12, Math.max(0.5, parseDecimal($('setupWh')?.value, 8)));
+        const wh = Math.min(MAX_HR, Math.max(0.5, parseDecimal($('setupWh')?.value, 8)));
         const pct = parseDecimal($('setupPct')?.value, 70) || 70;
         const commit = Math.max(0, parseInt($('setupCommit')?.value, 10) || 0);
         const fallbackTarget = calcAutoDailyTarget(mp, wh, smv, pct) ?? 400;
