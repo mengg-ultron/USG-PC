@@ -1016,7 +1016,9 @@
       // Urutan ini juga urutan pilihan di Manage Accounts
       const ROLE = { operator: 'Line Leader', ie: 'IE', spv: 'SPV Line', senior_ie: 'Senior IE', chief_spv: 'Chief SPV', mechanic: 'Mechanic', qc: 'QC', admin: 'Admin IE' };
       const VIEW_ONLY = [];
-      const canEdit = (name) => currentUser?.role === 'admin'
+      // Hanya Admin IE, IE dan Senior IE yang boleh input/menambah line
+      function isLineAdmin() { return ['admin', 'ie', 'senior_ie'].includes(currentUser?.role); }
+      const canEdit = (name) => isLineAdmin()
         || !VIEW_ONLY.includes(currentUser?.role) && String(currentUser?.line || '').split(',').map(l => l.trim()).filter(Boolean).some(l => [l, l + 'A', l + 'B'].includes(name));
       let sb = null, base = { rows: {}, accounts: '' }, edits = 0, syncChain = Promise.resolve(), pullTimer = null;
 
@@ -1113,13 +1115,13 @@
       function syncNow() {
         syncChain = syncChain
           .then(async () => { await pushChanges(); await pullAll(); setStorageStatus('ready', 'Tersinkron'); })
-          .catch(err => { console.error(err); setStorageStatus('offline', 'Belum tersinkron'); });
+          .catch(err => { console.error(err); setStorageStatus('offline', `Belum tersinkron: ${String(err?.message || err).slice(0, 120)}${err?.code ? ` (${err.code})` : ''}`); });
       }
       const queueSync = () => { clearTimeout(pullTimer); pullTimer = setTimeout(syncNow, 300); };
 
       // Line Leader "C2D1" juga memegang C2D1A / C2D1B
       function applyAssignedLine() {
-        if (!currentUser || currentUser.role === 'admin') return;
+        if (!currentUser || isLineAdmin()) return;
         const names = (recordsByDate[activeDate]?.lines || []).map(l => l.name).filter(canEdit);
         currentUser.assignedLine = names[0] || String(currentUser.line || '').split(',')[0].trim() || null;
       }
@@ -2790,7 +2792,7 @@
         wsPanel?.classList.remove('hidden');
         wsPanel?.classList.add('flex');
 
-        const isAdmin = currentUser.role === 'admin';
+        const isAdmin = isLineAdmin();
         const isPastDate = activeDate < getTodayKey();
         const pastBanner = $('pastDateWarningBanner');
         if (pastBanner) {
@@ -2811,7 +2813,8 @@
         // Mechanic dan QC hanya melihat: sembunyikan semua bagian input
         const viewOnly = CLOUD && VIEW_ONLY.includes(currentUser.role);
         [...wsPanel.children].forEach(c => c.classList.toggle('viewer-hide', viewOnly && !c.contains($('btnLogout')) && c !== pastBanner));
-        ['lineInfoForm', 'btnActivateDualStyle'].forEach(id => $(id)?.classList.toggle('viewer-hide', !canManage()));
+        $('lineInfoForm')?.classList.toggle('viewer-hide', !canManage());
+        $('btnActivateDualStyle')?.classList.toggle('viewer-hide', !isLineAdmin());
         if (viewOnly) {
           $('sessionLineText').textContent = 'Akun hanya melihat. Buka Main Dashboard untuk monitoring.';
           return;
@@ -2828,7 +2831,7 @@
             ? myLines.map(l => `
                 <button type="button" data-select-line="${esc(l.name)}" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition ${l.name === activeLineName ? 'bg-[#0c2d57] text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-sky-50'}">${esc(l.name)}</button>
               `).join('')
-            : `<span class="text-xs font-semibold text-slate-400">No lines created yet. Line Leaders will create lines on first login.</span>`;
+            : `<span class="text-xs font-semibold text-slate-400">No lines created yet. IE atau Admin IE yang menambahkan line.</span>`;
           pills.querySelectorAll('[data-select-line]').forEach(b => {
             b.addEventListener('click', () => {
               activeLineName = b.dataset.selectLine;
@@ -2845,7 +2848,7 @@
           }
         }
 
-        const line = rec.lines.find(l => l.name === activeLineName && (!CLOUD || canEdit(l.name))) || (!CLOUD || currentUser.role === 'admin' ? rec.lines[0] : rec.lines.find(l => canEdit(l.name)));
+        const line = rec.lines.find(l => l.name === activeLineName && (!CLOUD || canEdit(l.name))) || (!CLOUD || isLineAdmin() ? rec.lines[0] : rec.lines.find(l => canEdit(l.name)));
         const btnDual = $('btnActivateDualStyle');
         const subSwitchBar = $('lineSubSwitchBar');
         const hourPillsEl = $('opHourPills');
@@ -2855,6 +2858,7 @@
           if (hourPillsEl) hourPillsEl.innerHTML = '';
           $('opLineTitle').textContent = 'NO LINE';
           $('opLineMeta').innerHTML = 'No line assigned or created for this date. <button id="btnInlineCreateLine" type="button" class="ml-1 underline font-extrabold text-[#0c2d57] hover:text-sky-800">Click here to Create / Setup Line</button>';
+          $('btnInlineCreateLine')?.classList.toggle('hidden', CLOUD && !isLineAdmin());
           $('btnInlineCreateLine')?.addEventListener('click', openFirstLoginSetupModal);
           $('opActualCount').textContent = '0';
           $('opTargetCount').textContent = '/ 0 PCS';
@@ -3020,7 +3024,7 @@
         });
 
         // Ganti nama line hanya untuk Admin
-        const canRename = currentUser?.role === 'admin';
+        const canRename = isLineAdmin();
         $('editNameWrap').classList.toggle('hidden', !canRename);
         $('editNameWrap').classList.toggle('flex', canRename);
         $('editNameAllWrap').classList.toggle('hidden', !isEditingLineInfo);
@@ -3178,7 +3182,7 @@
 
       function renderOldLines() {
         const box = $('oldLineBox');
-        const byAdmin = currentUser?.role === 'admin';
+        const byAdmin = isLineAdmin();
         box.classList.toggle('hidden', !byAdmin);
         box.classList.toggle('flex', byAdmin);
         if (!byAdmin) return;
@@ -3197,7 +3201,7 @@
       }
 
       function addOldLines() {
-        if (currentUser?.role !== 'admin') return;
+        if (!isLineAdmin()) return;
         const picked = new Set([...$('oldLineList').querySelectorAll('input:checked')].map(i => i.value));
         const templates = getOldLines().map(x => x.line).filter(l => picked.has(l.name));
         if (!templates.length) return;
@@ -3219,10 +3223,11 @@
       }
 
       function openFirstLoginSetupModal() {
+        if (CLOUD && !isLineAdmin()) return showToast('Input line hanya untuk IE dan Admin IE.');
         renderOldLines();
         if ($('setupLineInput')) $('setupLineInput').value = '';
         if ($('setupLeader')) $('setupLeader').value = '';
-        const byAdmin = currentUser?.role === 'admin';
+        const byAdmin = isLineAdmin();
         $('setupLeaderWrap')?.classList.toggle('hidden', !byAdmin);
         $('setupLeaderWrap')?.classList.toggle('flex', byAdmin);
         if ($('setupBuyer')) $('setupBuyer').value = '';
@@ -3730,7 +3735,7 @@
         renderAll();
         const rec = getActiveRecord();
         const hasAssignedLine = Boolean(acc.assignedLine && rec.lines.some(l => l.name === acc.assignedLine));
-        if (acc.role === 'operator' && !hasAssignedLine) {
+        if (!CLOUD && acc.role === 'operator' && !hasAssignedLine) {
           openFirstLoginSetupModal();
         } else {
           showToast(`Welcome, ${acc.name}`);
@@ -3958,7 +3963,7 @@
         }
 
         const nextName = ($('editName')?.value || '').trim().toUpperCase().replace(/\|/g, '');
-        if (currentUser?.role === 'admin' && nextName && nextName !== line.name) {
+        if (isLineAdmin() && nextName && nextName !== line.name) {
           if (!renameLine(line.name, nextName, $('editNameAll').checked)) return;
         }
 
@@ -4051,7 +4056,7 @@
 
       // Two-step Delete Line Confirmation (Admin Only)
       $('btnDeleteLine')?.addEventListener('click', () => {
-        if (!currentUser || currentUser.role !== 'admin') return;
+        if (!currentUser || !isLineAdmin()) return;
         const line = getActiveRecord().lines.find(l => l.name === activeLineName);
         if (!line) return;
         if ($('deleteLineText')) {
@@ -4065,7 +4070,7 @@
         $('deleteLineModal')?.classList.remove('flex');
       });
       $('btnConfirmDeleteLine')?.addEventListener('click', () => {
-        if (!currentUser || currentUser.role !== 'admin') return;
+        if (!currentUser || !isLineAdmin()) return;
         const rec = getActiveRecord();
         const idx = rec.lines.findIndex(l => l.name === activeLineName);
         if (idx !== -1) {
@@ -4175,7 +4180,7 @@
         const plain = (n) => String(n).toUpperCase().replace(/^LINE|[^A-Z0-9]/g, '');
         let line = rec.lines.find(l => plain(l.name) === plain(rawLine));
         const isNewLine = !line;
-        const byAdmin = currentUser.role === 'admin';
+        const byAdmin = isLineAdmin();
         if (byAdmin && !isNewLine) {
           showToast(`${rawLine} sudah ada. Ubah datanya lewat Edit Info.`);
           return;
