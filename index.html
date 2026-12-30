@@ -141,6 +141,11 @@
 #floatBar button{padding:6px 12px;border-radius:99px;font-size:12px;font-weight:800;color:#0c2d57}
 #floatBar button[aria-pressed="true"]{background:#0c2d57;color:#fff}
 .who{font-weight:800;color:#0c2d57;text-decoration:underline;text-underline-offset:3px}
+.kc{position:relative;overflow:hidden;border-radius:18px;padding:14px 18px;color:#fff;box-shadow:0 14px 28px -16px rgba(12,45,87,.55)}
+.kc::after{content:"";position:absolute;right:-34px;bottom:-52px;width:130px;height:130px;border-radius:50%;border:22px solid rgba(255,255,255,.1);pointer-events:none}
+.kc-i{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}.kc-i svg{width:24px;height:24px}
+.kc-t{font-size:13px;font-weight:800;padding-right:48px}.kc-v{font-size:clamp(28px,4vw,42px);font-weight:900;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}.kc-v small{font-size:13px}.kc-s{font-size:11px;font-weight:700;margin-top:4px;position:relative;z-index:1}
+#floatBar input{font-size:12px;font-weight:800;color:#0c2d57;background:#fff;border-radius:99px;padding:6px 10px}
 </style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
@@ -248,47 +253,44 @@
       </div>
 
       <!-- KPI Cards -->
-      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="kpi-watermark bg-sky-200"></div>
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Daily Plan</div>
-          <div id="kpiPlan" class="text-3xl sm:text-4xl font-black text-[#0c2d57] tabular-nums mt-2 leading-none">0</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">Total PCS Target</div>
+      <section class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        <div class="kc" style="background:linear-gradient(135deg,#0c2d57,#1d5a9e)">
+          <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>
+          <div class="kc-t">Daily Forecast</div>
+          <div class="kc-v"><span id="kpiCommit" class="kpi-num">0</span></div>
+          <div id=kpiCapacity class="kc-s">Line Capacity: - PCS</div>
         </div>
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Total Komitmen</div>
-          <div id="kpiCommit" class="text-3xl sm:text-4xl font-black text-amber-600 tabular-nums mt-2 leading-none">0</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">PCS Komitmen Output</div>
+        <div class="kc" style="background:linear-gradient(135deg,#065f46,#0a8a5f)">
+          <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3 3 7l2 4 2-1v11h10V10l2 1 2-4-5-4c-1 3-7 3-8 0Z"/></svg></span>
+          <div class="kc-t">Actual Output</div>
+          <div class="kc-v"><span id="kpiActual" class="kpi-num">0</span></div>
+          <div id=kpiActualSub class="kc-s">PCS Produced</div>
         </div>
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="kpi-watermark bg-emerald-200"></div>
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Actual Output</div>
-          <div id="kpiActual" class="text-3xl sm:text-4xl font-black text-emerald-700 tabular-nums mt-2 leading-none">0</div>
-          <div id="kpiActualSub" class="text-[10px] font-bold text-slate-500 mt-1.5">PCS Produced (Cumulative)</div>
+        <div class="kc" style="background:linear-gradient(135deg,#a81038,#d9234f)">
+          <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m3 7 6 7 4-4 8 8M21 12v6h-6"/></svg></span>
+          <div class="kc-t">Production Gap</div>
+          <div class="kc-v"><span id="kpiGap" class="kpi-num">0</span></div>
+          <div class="kc-s">Remaining to Forecast</div>
         </div>
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="kpi-watermark bg-rose-200"></div>
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Production Gap</div>
-          <div id="kpiGap" class="text-3xl sm:text-4xl font-black text-rose-600 tabular-nums mt-2 leading-none">0</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">Remaining to Daily Plan</div>
+        <div class="kc" style="background:linear-gradient(135deg,#3730a3,#5b50d6)">
+          <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M11 4a8 8 0 1 0 9 9h-9Z"/><path d="M14 3v7h7a7 7 0 0 0-7-7Z"/></svg></span>
+          <div class="kc-t">Achievement</div>
+          <div class="kc-v"><span id="kpiAchievement" class="kpi-num">0%</span></div>
+          <div class="kc-s">vs Forecast</div>
         </div>
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="kpi-watermark bg-indigo-200"></div>
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Achievement</div>
-          <div id="kpiAchievement" class="text-3xl sm:text-4xl font-black text-indigo-700 tabular-nums mt-2 leading-none">0%</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">vs Total Komitmen</div>
+        <div class="kc" style="background:linear-gradient(135deg,#92400e,#b85f0a)">
+          <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg></span>
+          <div class="kc-t">Overall Efficiency</div>
+          <div class="kc-v"><span id="kpiEfficiency" class="kpi-num">0%</span></div>
+          <div class="kc-s">Weighted Avg (Std 80%)</div>
         </div>
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Productivity</div>
-          <div id="kpiProd" class="text-3xl sm:text-4xl font-black text-sky-700 tabular-nums mt-2 leading-none">-</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">PCS / Mesin Shift</div>
+        <div class="kc" style="background:linear-gradient(135deg,#155e75,#0e7f9e)">
+          <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 20h18M5 20v-4h14v4M7 16V5h11v11M11 5v5H7"/></svg></span>
+          <div class="kc-t">Productivity</div>
+          <div class="kc-v"><span id="kpiProd" class="kpi-num">-</span> <small>pcs/mcshift</small></div>
+          <div id=kpiProdSub class="kc-s">Output ÷ mesin shift</div>
         </div>
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden col-span-2 lg:col-span-1">
-          <div class="kpi-watermark bg-amber-200"></div>
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Overall Efficiency</div>
-          <div id="kpiEfficiency" class="text-3xl sm:text-4xl font-black text-emerald-700 tabular-nums mt-2 leading-none">0%</div>
-          <div class="text-[10px] font-bold text-slate-500 mt-1.5">Weighted Avg (Std 80%)</div>
-        </div>
+        <span id="kpiPlan" hidden></span>
       </section>
 
       <!-- Active Lines Grid -->
@@ -1812,7 +1814,7 @@
         $('kpiProd').textContent = productivityText(days.flatMap(d => recordsByDate[d].lines.filter(inView).some(l => getLineFullDayActual(l) > 0) ? recordsByDate[d].lines.filter(inView) : []));
         let goal = 0, plan = 0, commit = 0, actual = 0, prod = 0, avail = 0, used = 0;
         days.forEach(d => {
-          const dayLines = recordsByDate[d].lines;
+          const dayLines = recordsByDate[d].lines.filter(inView);
           if (dayLines.some(l => getLineFullDayActual(l) > 0)) used++;
           else return; // hari tanpa output tidak dihitung
           dayLines.forEach(l => {
@@ -1827,7 +1829,9 @@
         });
         const eff = avail > 0 ? Math.min(150, Math.round((prod / avail) * 10000) / 100) : 0;
         $('kpiPlan').textContent = fmt(plan);
-        $('kpiCommit').textContent = fmt(commit);
+        $('kpiCommit').textContent = fmt(goal);
+        $('kpiCapacity').textContent = 'Total forecast dalam rentang';
+        $('kpiProdSub').textContent = 'Output ÷ mesin shift (rentang)';
         $('kpiActual').textContent = fmt(actual);
         $('kpiActualSub').textContent = 'PCS Produced (Range)';
         $('kpiGap').textContent = fmt(Math.max(0, goal - actual));
@@ -2194,10 +2198,35 @@
       // Keterangan kartu gap: komitmen, atau daily plan jika komitmen belum diisi
       function setGapLabel(commit) {
         const label = $('kpiGap')?.nextElementSibling;
-        if (label) label.textContent = commit > 0 ? 'Remaining to Komitmen' : 'Remaining to Daily Plan';
+        if (label) label.textContent = 'Remaining to Forecast';
+      }
+
+      const countEls = () => [...$('dashboardView').querySelectorAll('.kpi-num,[data-count]')];
+      const numOf = (s) => parseFloat(String(s).replace(/,/g, ''));
+      function countTo(el, from) {
+        const text = el.textContent, to = numOf(text);
+        if (!Number.isFinite(to) || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const dec = (text.split('.')[1] || '').replace(/\D/g, '').length, suffix = text.endsWith('%') ? '%' : '';
+        const t0 = performance.now();
+        const step = (now) => {
+          const k = Math.min(1, Math.max(0, (now - t0) / 900)), v = from + (to - from) * (1 - (1 - k) ** 3);
+          if (!el.isConnected || el._run !== t0) return;
+          el.textContent = k < 1 ? v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + suffix : text;
+          if (k < 1) requestAnimationFrame(step);
+        };
+        el._run = t0;
+        el.textContent = from.toLocaleString('en-US', { maximumFractionDigits: dec }) + suffix;
+        requestAnimationFrame(step);
       }
 
       function renderDashboard() {
+        const before = new Map(countEls().map(el => [el.dataset.count || el.id, numOf(el.textContent)]));
+        countEls().forEach(el => el._run = 0);
+        drawDashboard();
+        countEls().forEach(el => countTo(el, before.get(el.dataset.count || el.id) || 0));
+      }
+
+      function drawDashboard() {
         renderPersonBar();
         renderFloatBar();
         renderDashboardBase();
@@ -2418,9 +2447,14 @@
         const kpiEffEl = $('kpiEfficiency');
         if (kpiEffEl) {
           kpiEffEl.textContent = formatEff(avgEffTop);
-          kpiEffEl.className = `text-3xl sm:text-4xl font-black tabular-nums mt-2 leading-none ${avgEffTop < 80 ? 'text-amber-600' : 'text-emerald-700'}`;
+          
         }
         $('kpiProd').textContent = productivityText(lines);
+        $('kpiCommit').textContent = fmt(totalGoal);
+        // Kapasitas pada efisiensi standar 70%: MP x menit kerja / SMV
+        const capacity = lines.reduce((s, l) => s + (parseDecimal(l.smv) > 0 ? Math.round((Number(l.mp) || 0) * (Number(l.wh) || 8) * 60 * 0.7 / parseDecimal(l.smv)) : 0), 0);
+        $('kpiCapacity').textContent = `Line Capacity: ${fmt(capacity)} PCS`;
+        $('kpiProdSub').textContent = `Output ÷ ${lines.reduce((s, l) => s + machineShifts(l), 0).toFixed(2)} mesin shift`;
         renderRangeKpi();
         $('activeLinesBadge').textContent = `${lines.length} Active Lines`;
         $('hourlyActiveBadge').textContent = `Active: HR ${activeHr}`;
@@ -2541,7 +2575,7 @@
                 </div>
                 <div class="p-3 flex flex-col gap-2.5">
                   <div class="flex items-center justify-between gap-2">${photoOf(main, 82)}
-                    <div class="text-center"><div class="text-4xl font-black text-slate-800 tabular-nums">${fmt(actual)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(presentTarget)}<br>${pctNow}% · HR ${maxHr}</div></div>
+                    <div class="text-center"><div data-count="${esc(groupName)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(actual)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(presentTarget)}<br>${pctNow}% · HR ${maxHr}</div></div>
                     <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${variance < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl">${fmt(Math.abs(variance))}</div><div class="text-[10px]">pcs</div></div>
                   </div>
                   <div class="h-3 rounded-full bg-slate-200 overflow-hidden"><div class="h-full" style="width:${Math.min(100, pctNow)}%;background:var(--c)"></div></div>
@@ -3236,11 +3270,23 @@
       }
       function renderFloatBar() {
         let el = $('floatBar');
-        if (!el) { el = document.createElement('div'); el.id = 'floatBar'; el.hidden = true; document.body.appendChild(el); }
+        if (!el) {
+          el = document.createElement('div'); el.id = 'floatBar'; el.hidden = true; document.body.appendChild(el);
+          el.addEventListener('change', (e) => {
+            const src = $(e.target.dataset.src), value = e.target.value;
+            if (!src || !value) return;
+            e.target.blur();
+            src.value = value;
+            src.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+        }
+        if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // kalender sedang dipakai
         const all = getActiveRecord().lines.filter(l => !person || worksOn(l));
         const range = !$('rangePill').classList.contains('hidden');
         el.innerHTML = `<div><button type="button" data-fb="single" aria-pressed="${!range}">Single</button><button type="button" data-fb="range" aria-pressed="${range}">Range</button></div>
-          <div class="flex items-center"><button type="button" data-fb="prev" aria-label="Tanggal sebelumnya">‹</button><span class="text-xs font-extrabold text-[#0c2d57]">${formatDateReadable(activeDate)}</span><button type="button" data-fb="next" aria-label="Tanggal berikutnya">›</button></div>
+          <div class="flex items-center gap-1">${range
+            ? `<input type="date" data-src="rangeFrom" aria-label="Dari tanggal" value="${$('rangeFrom').value}">→<input type="date" data-src="rangeTo" aria-label="Sampai tanggal" value="${$('rangeTo').value}">`
+            : `<button type="button" data-fb="prev" aria-label="Tanggal sebelumnya">‹</button><input type="date" data-src="dashDatePicker" aria-label="Tanggal" value="${activeDate}"><button type="button" data-fb="next" aria-label="Tanggal berikutnya">›</button>`}</div>
           <div>${[['', 'All'], ['SPS', 'SPS'], ['Reguler', 'Reguler']].map(([v, t]) => `<button type="button" data-type="${v}" aria-pressed="${lineType === v}">${t} ${all.filter(l => !v || typeOf(l) === v).length}</button>`).join('')}</div>`;
       }
       const syncFloatBar = () => { const el = $('floatBar'); if (el) el.hidden = !$('dashboardView').offsetParent || $('dashBar').getBoundingClientRect().bottom > 0; };
@@ -3254,7 +3300,7 @@
         if (d.person) { person = { role: d.person, name: d.name }; lineType = ''; closePerfModal(); renderDashboard(); scrollTo(0, 0); }
         else if ('allLines' in d) { person = null; renderDashboard(); }
         else if ('type' in d) { lineType = d.type; renderDashboard(); }
-        else if (d.fb === 'single' || d.fb === 'range') { setRangeMode(d.fb === 'range'); renderDashboard(); if (d.fb === 'range') scrollTo(0, 0); }
+        else if (d.fb === 'single' || d.fb === 'range') { setRangeMode(d.fb === 'range'); renderDashboard(); }
         else {
           const x = new Date(activeDate + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + (d.fb === 'next' ? 1 : -1));
           const input = $('dashDatePicker'); input.value = x.toISOString().slice(0, 10);
