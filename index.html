@@ -363,7 +363,7 @@
       <div id="loginPanel" class="glass-card rounded-3xl p-6 sm:p-8 max-w-md w-full mx-auto flex flex-col gap-4">
         <div class="text-center">
           <h2 class="text-xl font-black text-[#0c2d57]">Line Leader / Admin Login</h2>
-          <p class="text-[11px] font-semibold text-slate-500 mt-1">Default Admin: <strong>admin.IE</strong> / PIN: <strong>1212</strong></p>
+          
         </div>
         <form id="loginForm" class="flex flex-col gap-3">
           <input id="loginUsername" type="text" placeholder="Username (e.g. admin.IE)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0c2d57]" required />
@@ -696,11 +696,6 @@
       const RELEASE_STORAGE_KEY = 'pt_usg_congol_release_v1';
 
       const INITIAL_ACCOUNTS = [
-        { username: 'admin.IE', pin: '1212', name: 'Admin IE', role: 'admin', assignedLine: null },
-        { username: 'll.line1', pin: '1111', name: 'Siti Rahma', role: 'operator', assignedLine: 'LINE 1' },
-        { username: 'll.line2', pin: '2222', name: 'Budi Santoso', role: 'operator', assignedLine: 'LINE 2' },
-        { username: 'll.line3', pin: '3333', name: 'Dewi Lestari', role: 'operator', assignedLine: 'LINE 3' },
-        { username: 'll.line4', pin: '4444', name: 'Agus Pratama', role: 'operator', assignedLine: 'LINE 4' }
       ];
 
       function buildDemoDayRecord() {
@@ -975,7 +970,11 @@
       const SUPABASE_URL = 'https://qflxgrlldpbirmpewwqp.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_gk96e0I-9k33EVe9XY_9Ag_a1Pmr5b2';
       const CLOUD = Boolean(SUPABASE_URL && SUPABASE_KEY);
-      const CLOUD_STORAGE_KEY = 'pcc_cloud_v1';
+      const CLOUD_STORAGE_KEY = 'pcc_cloud_v2';
+      const EMAIL_DOMAIN = '@usgcongol.example.com';
+      try { localStorage.removeItem('pcc_cloud_v1'); } catch (_) {} // cache lama berisi PIN
+      const canEdit = (name) => currentUser?.role === 'admin'
+        || String(currentUser?.line || '').split(',').map(l => l.trim()).filter(Boolean).some(l => [l, l + 'A', l + 'B'].includes(name));
       let sb = null, base = { rows: {}, accounts: '' }, edits = 0, syncChain = Promise.resolve(), pullTimer = null;
 
       const lineParts = (l) => {
@@ -991,14 +990,16 @@
       // Kiriman disimpan dulu dengan ID unik; kalau jawaban server hilang, dikirim ulang dengan ID yang sama
       async function flushPending() {
         for (const [key, job] of Object.entries(base.pending || {})) {
-          check(await sb.rpc('pcc_save', job.args));
-          base.rows[key] = job.after;
+          const res = await sb.rpc('pcc_save', job.args);
+          if (res.error?.code !== '42501') { check(res); base.rows[key] = job.after; }
+          else showToast('Tidak diizinkan mengubah ' + job.args.p_name);
           delete base.pending[key];
           saveCloudCache();
         }
       }
 
       async function pushChanges() {
+        if (!currentUser) return;
         base.pending = base.pending || {};
         await flushPending();
         const seen = new Set();
@@ -1006,6 +1007,7 @@
           for (const line of rec.lines) {
             const key = date + '|' + line.name;
             seen.add(key);
+            if (!canEdit(line.name)) continue;
             const now = lineParts(line), old = base.rows[key];
             const infoChanged = Boolean(old) && stable(old.info) !== stable(now.info);
             const len = Math.max(now.hours.length, old ? old.hours.length : 0);
@@ -1021,19 +1023,16 @@
         for (const key of Object.keys(base.rows)) {
           if (seen.has(key)) continue;
           const [date, name] = key.split('|');
+          if (!canEdit(name)) continue;
           check(await sb.from('pcc_lines').update({ deleted: true }).eq('work_date', date).eq('name', name));
           delete base.rows[key];
-        }
-        const acc = JSON.stringify(accounts);
-        if (base.accounts && base.accounts !== acc) {
-          check(await sb.from('pcc_accounts').upsert({ id: 1, data: accounts }));
-          base.accounts = acc;
         }
       }
 
       // Hanya mengambil baris yang berubah sejak sinkron terakhir
       async function pullAll() {
         const mark = edits;
+        check(await sb.rpc('pcc_rollover', { p_date: getTodayKey() }));
         const first = !base.since;
         // Mundur 1 menit agar perubahan yang tersimpan hampir bersamaan tidak terlewat
         const since = first ? '1970-01-01T00:00:00Z' : new Date(Date.parse(base.since) - 60000).toISOString();
@@ -1043,11 +1042,6 @@
           const page = check(await sb.from('pcc_lines').select('*').gte('work_date', from).gt('updated_at', since).order('updated_at').range(i, i + 999));
           rows.push(...page);
           if (page.length < 1000) break;
-        }
-        let remoteAcc = check(await sb.from('pcc_accounts').select('data').eq('id', 1));
-        if (!remoteAcc.length) {
-          check(await sb.from('pcc_accounts').upsert({ id: 1, data: accounts }));
-          remoteAcc = [{ data: accounts }];
         }
         if (mark !== edits) return syncNow(); // ada input baru saat mengambil data
         if (first) { recordsByDate = {}; base.rows = {}; }
@@ -1067,21 +1061,7 @@
           rec.lines.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
           base.rows[key] = parts;
         });
-        const acc = JSON.stringify(remoteAcc[0].data);
-        if (acc !== base.accounts) {
-          changed = true;
-          accounts = remoteAcc[0].data;
-          base.accounts = acc;
-          if (currentUser) currentUser = accounts.find(a => a.username === currentUser.username) || null;
-        }
-        // Hari baru: salin daftar line dari hari sebelumnya ke database
-        const today = getTodayKey();
-        if (!recordsByDate[today] && Object.keys(recordsByDate).length) {
-          const keep = activeDate;
-          activeDate = today; getActiveRecord(); activeDate = keep;
-          changed = true;
-          await pushChanges();
-        }
+        applyAssignedLine();
         saveCloudCache();
         if (changed && !/INPUT|SELECT/.test(document.activeElement?.tagName || '')) renderAll();
       }
@@ -1093,40 +1073,158 @@
       }
       const queueSync = () => { clearTimeout(pullTimer); pullTimer = setTimeout(syncNow, 300); };
 
+      // Line Leader "C2D1" juga memegang C2D1A / C2D1B
+      function applyAssignedLine() {
+        if (!currentUser || currentUser.role === 'admin') return;
+        const names = (recordsByDate[activeDate]?.lines || []).map(l => l.name).filter(canEdit);
+        currentUser.assignedLine = names[0] || String(currentUser.line || '').split(',')[0].trim() || null;
+      }
+
       async function startCloud() {
         try {
           const cache = JSON.parse(localStorage.getItem(CLOUD_STORAGE_KEY) || 'null');
-          if (cache) ({ recordsByDate, accounts, base } = cache);
+          if (cache) ({ recordsByDate, base } = cache);
         } catch (_) {}
         if (!window.supabase) { setStorageStatus('offline', 'Offline'); return; }
         sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-        const begin = () => {
-          $('cloudLogin')?.remove();
-          sb.channel('pcc').on('postgres_changes', { event: '*', schema: 'public' }, queueSync)
-            .subscribe(status => { if (status === 'SUBSCRIBED') queueSync(); });
-          window.addEventListener('online', queueSync);
-          setInterval(syncNow, 30000);
-          syncNow();
-        };
         const { data } = await sb.auth.getSession();
-        if (data.session) return begin();
+        if (data.session && await enterApp(data.session.user.id)) return;
+        showCloudLogin();
+      }
+
+      async function enterApp(userId) {
+        let profile = null;
+        try {
+          const res = await sb.from('pcc_profiles').select('*').eq('user_id', userId);
+          if (res.error) throw res.error;
+          profile = res.data[0] || null;
+          if (profile) localStorage.setItem('pcc_profile', JSON.stringify(profile));
+        } catch (_) { // offline: pakai profil terakhir milik akun yang sama
+          const saved = JSON.parse(localStorage.getItem('pcc_profile') || 'null');
+          if (saved?.user_id === userId) profile = saved;
+        }
+        if (!profile) return false;
+        currentUser = { username: profile.username, name: profile.name, role: profile.role, line: profile.line, assignedLine: profile.line };
+        accounts = [currentUser];
+        applyAssignedLine();
+        if (currentUser.assignedLine) activeLineName = currentUser.assignedLine;
+        $('cloudLogin')?.remove();
+        renderAll();
+        sb.channel('pcc').on('postgres_changes', { event: '*', schema: 'public' }, queueSync)
+          .subscribe(status => { if (status === 'SUBSCRIBED') queueSync(); });
+        window.addEventListener('online', queueSync);
+        setInterval(syncNow, 30000);
+        syncNow();
+        return true;
+      }
+
+      // Kelola akun lewat Edge Function "pcc-users"; PIN tidak pernah ditampilkan kembali
+      async function userApi(body) {
+        const { data, error } = await sb.functions.invoke('pcc-users', { body });
+        if (error) throw new Error('Fungsi pcc-users belum terpasang atau tidak ada koneksi.');
+        if (data.error) throw new Error(data.error);
+        return data;
+      }
+
+      function openCloudAccounts() {
+        const input = 'class="px-3 py-2 rounded-xl border border-slate-300 font-bold text-sm w-full"';
         document.body.insertAdjacentHTML('beforeend', `
-          <div id="cloudLogin" class="fixed inset-0 z-[100] bg-slate-900/70 flex items-center justify-center p-4">
-            <form class="bg-white rounded-2xl p-5 w-full max-w-xs flex flex-col gap-3">
-              <h3 class="text-lg font-black text-[#0c2d57]">Hubungkan perangkat</h3>
-              <input name="email" type="email" placeholder="Email pabrik" required class="px-3 py-2 rounded-xl border border-slate-300" />
-              <input name="password" type="password" placeholder="Password" required class="px-3 py-2 rounded-xl border border-slate-300" />
-              <p class="text-xs font-bold text-rose-600"></p>
-              <button class="py-2 rounded-xl bg-[#0c2d57] text-white font-extrabold">Hubungkan</button>
+          <div id="cloudUsers" class="fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-center p-3" style="position:fixed;inset:0;z-index:110">
+            <div class="bg-white rounded-3xl p-5 w-full max-w-md max-h-full overflow-y-auto flex flex-col gap-3">
+              <div class="flex justify-between items-center"><h3 class="text-lg font-black text-[#0c2d57]">Manage Accounts</h3><button type="button" data-x class="font-black text-slate-400">✕</button></div>
+              <form class="grid grid-cols-2 gap-2">
+                <input name="username" placeholder="Username" autocapitalize="none" autocomplete="off" required ${input} />
+                <input name="fullname" placeholder="Nama lengkap" required ${input} />
+                <select name="role" ${input}><option value="operator">Line Leader</option><option value="spv">SPV Line</option><option value="admin">Admin IE</option></select>
+                <input name="line" placeholder="Line, mis. C2D1 atau C2D1,D2E1" ${input} />
+                <input name="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN 6 angka" autocomplete="new-password" ${input} />
+                <button class="rounded-xl bg-[#0c2d57] text-white font-extrabold text-sm py-2">Simpan</button>
+              </form>
+              <p role="status" class="text-xs font-bold text-rose-600"></p>
+              <input data-search placeholder="Cari nama, username, atau line" ${input} />
+              <div data-list class="flex flex-col gap-2"></div>
+            </div>
+          </div>`);
+        const root = $('cloudUsers'), form = root.querySelector('form'), f = form.elements;
+        const say = (t) => { root.querySelector('[role="status"]').textContent = t; };
+        const ROLE = { admin: 'Admin IE', operator: 'Line Leader', spv: 'SPV Line' };
+        let users = [];
+        const draw = () => {
+          const q = root.querySelector('[data-search]').value.toLowerCase();
+          root.querySelector('[data-list]').innerHTML = users.filter(u => `${u.name} ${u.username} ${u.line || ''}`.toLowerCase().includes(q)).map(u => `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl border border-slate-200">
+              <div class="min-w-0"><div class="text-sm font-black text-[#0c2d57] truncate">${esc(u.name)}</div><div class="text-[11px] font-bold text-slate-400">${esc(u.username)} · ${ROLE[u.role]}${u.line ? ' · ' + esc(u.line) : ''}</div></div>
+              <div class="flex gap-1.5 shrink-0"><button type="button" data-edit="${esc(u.username)}" class="px-3 py-1.5 rounded-full bg-slate-100 text-xs font-extrabold">Ubah</button><button type="button" data-del="${esc(u.username)}" class="px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-extrabold">Hapus</button></div>
+            </div>`).join('');
+        };
+        const load = async () => { try { users = (await userApi({ action: 'list' })).users; draw(); } catch (e) { say(e.message); } };
+        root.querySelector('[data-search]').addEventListener('input', draw);
+        root.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-x]')) return root.remove();
+          const edit = users.find(u => u.username === e.target.closest('[data-edit]')?.dataset.edit);
+          if (edit) {
+            f.username.value = edit.username; f.fullname.value = edit.name; f.role.value = edit.role; f.line.value = edit.line || ''; f.pin.value = '';
+            say('Kosongkan PIN jika tidak ingin menggantinya.');
+          }
+          const del = e.target.closest('[data-del]')?.dataset.del;
+          if (del && confirm(`Hapus akun ${del}?`)) {
+            try { await userApi({ action: 'delete', username: del }); say('Akun dihapus.'); load(); } catch (err) { say(err.message); }
+          }
+        });
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const button = form.querySelector('button');
+          button.disabled = true;
+          say('Menyimpan...');
+          try {
+            await userApi({ action: 'save', username: f.username.value, name: f.fullname.value, role: f.role.value, line: f.line.value, pin: f.pin.value });
+            form.reset(); say('Akun disimpan.'); await load();
+          } catch (err) { say(err.message); }
+          button.disabled = false;
+        });
+        load();
+      }
+
+      function showCloudLogin() {
+        const key = (k, cls) => `<button type="button" data-key="${k}" class="py-3.5 rounded-xl font-black text-lg ${cls || 'bg-slate-100 text-slate-700'}">${k}</button>`;
+        document.body.insertAdjacentHTML('beforeend', `
+          <div id="cloudLogin" class="fixed inset-0 z-[100] overflow-y-auto flex flex-col items-center p-4" style="position:fixed;inset:0;z-index:100;background:#eef2f8">
+            <img src="splash.png" alt="PT Ungaran Sari Garments Congol" style="width:min(80vw,340px);margin:12px 0">
+            <form class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-xl flex flex-col gap-3">
+              <h3 class="text-xl font-black text-[#0c2d57] text-center">Line Leader / Admin Login</h3>
+              <p class="text-xs font-bold text-slate-400 text-center">Masuk dengan Username dan PIN</p>
+              <input name="u" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" required class="px-4 py-3 rounded-xl border border-slate-300 font-bold" />
+              <input name="p" type="password" placeholder="PIN" inputmode="numeric" maxlength="12" autocomplete="current-password" required class="px-4 py-3 rounded-xl border border-slate-300 font-black text-center tracking-widest" />
+              <p class="text-xs font-bold text-rose-600 text-center" role="alert"></p>
+              <div class="grid grid-cols-3 gap-2">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => key(n)).join('')}${key('CLR', 'bg-rose-50 text-rose-700')}${key(0)}<button class="py-3.5 rounded-xl bg-[#0c2d57] text-white font-black text-sm">ENTER</button></div>
             </form>
           </div>`);
         const form = $('cloudLogin').querySelector('form');
+        const { u, p } = form.elements;
+        const say = (t) => { form.querySelector('[role="alert"]').textContent = t; };
+        form.addEventListener('click', (e) => {
+          const k = e.target.closest('[data-key]')?.dataset.key;
+          if (k) p.value = k === 'CLR' ? '' : (p.value + k).slice(0, 12);
+        });
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
-          const { error } = await sb.auth.signInWithPassword({ email: form.elements.email.value, password: form.elements.password.value });
-          if (error) form.querySelector('p').textContent = 'Email atau password salah, atau tidak ada koneksi.';
-          else begin();
+          say('Memeriksa...');
+          const { data, error } = await sb.auth.signInWithPassword({ email: u.value.trim().toLowerCase() + EMAIL_DOMAIN, password: p.value });
+          p.value = '';
+          if (error) return say('Username atau PIN salah, atau tidak ada koneksi.');
+          if (!await enterApp(data.user.id)) { await sb.auth.signOut(); say('Akun belum diberi peran. Hubungi Admin.'); }
         });
+      }
+
+      // Keluar: pastikan input sudah terkirim, lalu kosongkan data akun di perangkat
+      async function cloudLogout() {
+        syncNow();
+        await syncChain;
+        if (Object.keys(base.pending || {}).length) return showToast('Ada input belum terkirim. Sambungkan internet dulu.');
+        await sb.auth.signOut({ scope: 'local' });
+        localStorage.removeItem(CLOUD_STORAGE_KEY);
+        localStorage.removeItem('pcc_profile');
+        location.reload();
       }
 
       // ==================== LOCAL STORAGE ONLY ====================
@@ -1732,6 +1830,7 @@
       }
 
       function renderQuickLogin() {
+        if (CLOUD) { $('quickLoginList').parentElement.classList.add('hidden'); return; }
         $('quickLoginList').innerHTML = accounts.map(a => {
           const admin = a.role === 'admin';
           return `<button type="button" data-quick-login="${esc(a.username)}" class="flex items-center gap-2.5 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition text-left min-w-0">
@@ -2606,13 +2705,16 @@
         $('btnOpenAccounts')?.classList.toggle('hidden', !isAdmin);
         $('btnOpenLineSetup')?.classList.toggle('hidden', !isAdmin);
         $('btnDeleteLine')?.classList.toggle('hidden', !isAdmin);
-        $('adminLineBar')?.classList.toggle('hidden', !isAdmin);
-
         const rec = getActiveRecord();
-        if (isAdmin) {
+        // SPV dengan beberapa line juga mendapat baris pemilih line
+        const myLines = isAdmin ? rec.lines : rec.lines.filter(l => CLOUD && canEdit(l.name));
+        const showPills = isAdmin || myLines.length > 1;
+        $('adminLineBar')?.classList.toggle('hidden', !showPills);
+        if (showPills) {
+          if (!myLines.some(l => l.name === activeLineName) && myLines.length) activeLineName = myLines[0].name;
           const pills = $('adminLinePills');
-          pills.innerHTML = rec.lines.length
-            ? rec.lines.map(l => `
+          pills.innerHTML = myLines.length
+            ? myLines.map(l => `
                 <button type="button" data-select-line="${esc(l.name)}" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition ${l.name === activeLineName ? 'bg-[#0c2d57] text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-sky-50'}">${esc(l.name)}</button>
               `).join('')
             : `<span class="text-xs font-semibold text-slate-400">No lines created yet. Line Leaders will create lines on first login.</span>`;
@@ -2632,7 +2734,7 @@
           }
         }
 
-        const line = rec.lines.find(l => l.name === activeLineName) || rec.lines[0];
+        const line = rec.lines.find(l => l.name === activeLineName && (!CLOUD || canEdit(l.name))) || (!CLOUD || currentUser.role === 'admin' ? rec.lines[0] : rec.lines.find(l => canEdit(l.name)));
         const btnDual = $('btnActivateDualStyle');
         const subSwitchBar = $('lineSubSwitchBar');
         const hourPillsEl = $('opHourPills');
@@ -3391,6 +3493,7 @@
       $('btnOpenLineSetup')?.addEventListener('click', openFirstLoginSetupModal);
       $('btnCloseLineSetupModal')?.addEventListener('click', closeFirstLoginSetupModal);
       $('btnLogout')?.addEventListener('click', () => {
+        if (CLOUD && sb) return cloudLogout();
         currentUser = null;
         isEditingLineInfo = false;
         renderAll();
@@ -3773,6 +3876,7 @@
 
       // Accounts Modal
       $('btnOpenAccounts')?.addEventListener('click', () => {
+        if (CLOUD) return openCloudAccounts();
         renderAccountsModalList();
         $('accountsModal')?.classList.remove('hidden');
         $('accountsModal')?.classList.add('flex');
