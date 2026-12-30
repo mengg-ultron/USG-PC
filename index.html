@@ -116,6 +116,7 @@
   #modeNav .mode-tab svg{width:20px;height:20px}
   #modeNav .mode-tab.is-active{background:linear-gradient(135deg,#2a5592,#0c2d57);color:#fff}
   body{padding-bottom:88px}
+  .viewer-hide{display:none !important}
   @media (max-width:768px){#btnTv{display:none}}
   #tv{position:fixed;inset:0;z-index:150;background:#eef2f7;color:#0c2d57;display:flex;flex-direction:column;padding:2vh 2vw;gap:2vh;overflow:hidden}
   #tv header{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:2.2vw}
@@ -981,8 +982,11 @@
       const CLOUD_STORAGE_KEY = 'pcc_cloud_v2';
       const EMAIL_DOMAIN = '@usgcongol.example.com';
       try { localStorage.removeItem('pcc_cloud_v1'); } catch (_) {} // cache lama berisi PIN
+      // Urutan ini juga urutan pilihan di Manage Accounts
+      const ROLE = { operator: 'Line Leader', ie: 'IE', spv: 'SPV Line', senior_ie: 'Senior IE', chief_spv: 'Chief SPV', mechanic: 'Mechanic', qc: 'QC', admin: 'Admin IE' };
+      const VIEW_ONLY = ['mechanic', 'qc'];
       const canEdit = (name) => currentUser?.role === 'admin'
-        || String(currentUser?.line || '').split(',').map(l => l.trim()).filter(Boolean).some(l => [l, l + 'A', l + 'B'].includes(name));
+        || !VIEW_ONLY.includes(currentUser?.role) && String(currentUser?.line || '').split(',').map(l => l.trim()).filter(Boolean).some(l => [l, l + 'A', l + 'B'].includes(name));
       let sb = null, base = { rows: {}, accounts: '' }, edits = 0, syncChain = Promise.resolve(), pullTimer = null;
 
       const lineParts = (l) => {
@@ -1164,7 +1168,7 @@
               <form class="grid grid-cols-2 gap-2">
                 <input name="username" placeholder="Username" autocapitalize="none" autocomplete="off" required ${input} />
                 <input name="fullname" placeholder="Nama lengkap" required ${input} />
-                <select name="role" ${input}><option value="operator">Line Leader</option><option value="spv">SPV Line</option><option value="admin">Admin IE</option></select>
+                <select name="role" ${input}>${Object.entries(ROLE).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
                 <input name="line" placeholder="Line, mis. C2D1 atau C2D1,D2E1" ${input} />
                 <input name="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN 6 angka" autocomplete="new-password" ${input} />
                 <button class="rounded-xl bg-[#0c2d57] text-white font-extrabold text-sm py-2">Simpan</button>
@@ -1176,7 +1180,6 @@
           </div>`);
         const root = $('cloudUsers'), form = root.querySelector('form'), f = form.elements;
         const say = (t) => { root.querySelector('[role="status"]').textContent = t; };
-        const ROLE = { admin: 'Admin IE', operator: 'Line Leader', spv: 'SPV Line' };
         let users = [];
         const draw = () => {
           const q = root.querySelector('[data-search]').value.toLowerCase();
@@ -2736,15 +2739,22 @@
             $('pastDateWarningText').textContent = formatDateReadable(activeDate);
           }
         }
-        $('sessionAvatar').textContent = isAdmin ? 'IE' : 'LL';
+        $('sessionAvatar').textContent = { admin: 'IE', ie: 'IE', spv: 'SP', senior_ie: 'SI', chief_spv: 'CS', mechanic: 'MC', qc: 'QC' }[currentUser.role] || 'LL';
         $('sessionUserName').textContent = currentUser.name;
-        $('sessionRoleBadge').textContent = isAdmin ? 'ADMIN IE' : 'LINE LEADER';
+        $('sessionRoleBadge').textContent = (ROLE[currentUser.role] || 'Line Leader').toUpperCase();
         $('sessionLineText').textContent = isAdmin
           ? `Full Access · Date ${formatDateReadable(activeDate)}`
           : `Assigned: ${currentUser.assignedLine || 'Not assigned yet'} · Date ${formatDateReadable(activeDate)}`;
         $('btnOpenAccounts')?.classList.toggle('hidden', !isAdmin);
         $('btnOpenLineSetup')?.classList.toggle('hidden', !isAdmin);
         $('btnDeleteLine')?.classList.toggle('hidden', !isAdmin);
+        // Mechanic dan QC hanya melihat: sembunyikan semua bagian input
+        const viewOnly = CLOUD && VIEW_ONLY.includes(currentUser.role);
+        [...wsPanel.children].forEach(c => c.classList.toggle('viewer-hide', viewOnly && !c.contains($('btnLogout')) && c !== pastBanner));
+        if (viewOnly) {
+          $('sessionLineText').textContent = 'Akun hanya melihat. Buka Main Dashboard untuk monitoring.';
+          return;
+        }
         const rec = getActiveRecord();
         // SPV dengan beberapa line juga mendapat baris pemilih line
         const myLines = isAdmin ? rec.lines : rec.lines.filter(l => CLOUD && canEdit(l.name));
