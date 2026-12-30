@@ -125,6 +125,18 @@
   .tvc small{font-size:1.2vw;font-weight:700;opacity:.8}
   .tvc b{font-weight:900;line-height:1.1}
 </style>
+<style>
+#modeNav{background:rgba(255,255,255,.35) !important;-webkit-backdrop-filter:blur(14px) saturate(160%) !important;backdrop-filter:blur(14px) saturate(160%) !important;border:1px solid rgba(255,255,255,.6) !important}
+.lc{border-radius:20px;overflow:hidden;cursor:pointer;--c:#047857}
+.lc.s80{--c:#a16207}.lc.s70{--c:#c2410c}.lc.s0{--c:#be123c}
+.lc-h{background:var(--c);color:#fff;padding:12px 14px}
+.lc.crit{animation:crit 1.4s ease-in-out infinite;position:relative;z-index:1}
+@keyframes crit{0%,100%{transform:scale(1);box-shadow:0 0 0 2px rgba(225,29,72,.35)}50%{transform:scale(1.025);box-shadow:0 0 0 7px rgba(225,29,72,.45),0 0 26px rgba(225,29,72,.5)}}
+@media (prefers-reduced-motion:reduce){.lc.crit{animation:none;box-shadow:0 0 0 4px #e11d48}}
+.box{background:rgba(226,232,240,.55);border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px}
+.box small{display:block;font-size:10px;color:#64748b;font-weight:700}.box b{color:#0c2d57}
+.chip{border:1px solid #cbd5e1;border-radius:99px;padding:4px 10px;font-size:11px;font-weight:800;color:#475569}.chip.off{opacity:.35}
+</style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash"><img src="splash.png" alt="Busana Apparel Group - Ungaran Sari Garments"></div>
@@ -932,11 +944,15 @@
       let saveTimer = null;
       let toastTimer = null;
 
-      function getHourTimeRange(hrNum) {
-        const startH = 6 + Number(hrNum);
-        const endH = startH + 1;
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${pad(startH % 24)}:00 - ${pad(endH % 24)}:00`;
+      function getHourTimeRange(hrNum, line) {
+        const br = breakOf(line);
+        let t = startOf(line), from = t;
+        for (let i = 0; i < Math.max(1, Number(hrNum) - shiftOffset(line)); i++) {
+          if (br.at != null && t >= br.at && t < br.at + br.len) t = br.at + br.len;
+          from = t; t += 60;
+          if (br.at != null && from < br.at && t > br.at) t += br.len;
+        }
+        return `${hhmm(from)} - ${hhmm(t)}`;
       }
 
       function getActiveRecord() {
@@ -984,7 +1000,7 @@
       try { localStorage.removeItem('pcc_cloud_v1'); } catch (_) {} // cache lama berisi PIN
       // Urutan ini juga urutan pilihan di Manage Accounts
       const ROLE = { operator: 'Line Leader', ie: 'IE', spv: 'SPV Line', senior_ie: 'Senior IE', chief_spv: 'Chief SPV', mechanic: 'Mechanic', qc: 'QC', admin: 'Admin IE' };
-      const VIEW_ONLY = ['mechanic', 'qc'];
+      const VIEW_ONLY = [];
       const canEdit = (name) => currentUser?.role === 'admin'
         || !VIEW_ONLY.includes(currentUser?.role) && String(currentUser?.line || '').split(',').map(l => l.trim()).filter(Boolean).some(l => [l, l + 'A', l + 'B'].includes(name));
       let sb = null, base = { rows: {}, accounts: '' }, edits = 0, syncChain = Promise.resolve(), pullTimer = null;
@@ -1168,7 +1184,7 @@
               <form class="grid grid-cols-2 gap-2">
                 <input name="username" placeholder="Username" autocapitalize="none" autocomplete="off" required ${input} />
                 <input name="fullname" placeholder="Nama lengkap" required ${input} />
-                <select name="role" ${input}>${Object.entries(ROLE).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+                <select name="role" ${input}>${Object.entries(ROLE).filter(([v]) => currentUser.role !== 'operator' || !['admin', 'ie', 'senior_ie'].includes(v)).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
                 <input name="line" placeholder="Line, mis. C2D1 atau C2D1,D2E1" ${input} />
                 <input name="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN 6 angka" autocomplete="new-password" ${input} />
                 <button class="rounded-xl bg-[#0c2d57] text-white font-extrabold text-sm py-2">Simpan</button>
@@ -1357,9 +1373,10 @@
         if (activeDate !== todayKey) {
           return Math.min(MAX_HR, maxWh);
         }
-        const h = new Date().getHours();
-        if (h < 7) return 1;
-        return Math.min(Math.min(MAX_HR, maxWh), Math.max(1, h - 6));
+        const day = (rec?.lines || []).filter(l => l.shift !== 'siang').sort((a, b) => startOf(a) - startOf(b))[0];
+        const br = breakOf(day), now = new Date().getHours() * 60 + new Date().getMinutes(), from = day ? startOf(day) : 420;
+        const worked = now - from - (br.at != null ? Math.min(br.len, Math.max(0, now - br.at)) : 0);
+        return Math.min(Math.min(MAX_HR, maxWh), Math.max(1, Math.floor(worked / 60) + 1));
       }
 
       const SHIFT_SIANG_START = 15; // jam mulai shift siang
@@ -2341,10 +2358,23 @@
       // Titik grafik per jam untuk satu line
       function drawLineTrend(el, line, activeHr) {
         const m = calcLineMetrics(line, activeHr);
-        const start = Math.max(1, Math.floor(Number(line.startHr) || 1));
-        drawTrendChart(el, m.slots.map((value, idx) => ({
-          hr: start + idx, value, target: m.exactPerHour, future: start + idx > activeHr && value === 0
-        })), activeHr, m.perHour);
+        const first = Math.max(1, Math.floor(Number(line.startHr) || 1));
+        const mc = Number(line.mc) || Number(line.mp) || 0, mp = Number(line.mp) || 0, smv = parseDecimal(line.smv) || 0;
+        const tgt = m.exactPerHour || 0;
+        const rows = m.slots.map((v, i) => ({ hr: first + i, v, done: v > 0 || first + i < activeHr,
+          plan: tgt ? v / tgt * 100 : 0, eff: mp ? v * smv / (mp * 60) * 100 : 0, prod: mc ? v * 8 / mc : 0 }));
+        const top = Math.max(tgt, ...rows.map(r => r.v), 1), maxProd = Math.max(...rows.map(r => r.prod), 1);
+        const bar = (key, h, color, label, inner = '') => `<div data-s="${key}" style="width:22px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font-size:9px;font-weight:800;white-space:nowrap">${label}</span><div style="position:relative;width:100%;height:${Math.min(88, h * 0.88)}%;background:${color};border-radius:5px 5px 0 0">${inner}</div></div>`;
+        const chips = [['t', 'Target', '#cbd5e1'], ['a', 'Total Production', '#e11d48'], ['p', '% Actual/Plan', '#4f46e5'], ['e', '% Efficiency', '#d97706'], ['q', 'Productivity', '#0891b2']];
+        el.innerHTML = `<div class="flex flex-wrap gap-1.5 mb-3">${chips.map(([k, n, c]) => `<button type="button" class="chip" data-chip="${k}" aria-pressed="true"><span style="color:${c}">■</span> ${n}</button>`).join('')}</div>
+          <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
+            ${bar('t', tgt / top, '#d5dde8', Math.round(tgt), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (tgt || 1) * 100)}%;background:${r.v >= Math.round(tgt) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : '')}
+            ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : ''}
+            </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span></div></div>`).join('')}</div></div>`;
+        el.querySelectorAll('[data-chip]').forEach(c => c.addEventListener('click', () => {
+          const off = c.classList.toggle('off'); c.setAttribute('aria-pressed', String(!off));
+          el.querySelectorAll(`[data-s="${c.dataset.chip}"]`).forEach(x => x.style.visibility = off ? 'hidden' : 'visible');
+        }));
       }
 
       function renderDashboardBase() {
@@ -2494,47 +2524,28 @@
             if (isBehind) behindList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
             if (eff < 80) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
 
+            const pctNow = presentTarget > 0 ? Math.round(actual / presentTarget * 100) : 0;
+            const level = !presentTarget || pctNow >= 100 ? ['s100', 'Complete'] : pctNow >= 80 ? ['s80', 'Alert'] : pctNow >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical'];
+            const main = groupLines[0], b = breakOf(main);
             return `
-              <article data-line-card="${esc(groupName)}" class="glass-card rounded-2xl p-4 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition border-t-[4px] ${isBehind ? 'border-t-rose-500' : 'border-t-emerald-500'} flex flex-col gap-2.5">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <h3 class="text-lg font-black text-slate-800 leading-tight truncate">${esc(groupName)}</h3>
-                      ${isDualGroup ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-[#0c2d57] text-[9px] font-extrabold uppercase shrink-0">A/B</span>` : ''}
-                    </div>
-                    ${buyerStyleHtml}
-                  </div>
-                  <div class="text-right shrink-0">
-                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${cardStatus.cls}">
-                      ${cardStatus.text}
-                    </span>
-                    ${isDualGroup ? '' : `<div class="text-[10px] font-bold text-slate-400 mt-1">${maxWh} HRS</div>`}
-                  </div>
+              <article data-line-card="${esc(groupName)}" class="lc glass-card ${level[0]} ${level[0] === 's0' ? 'crit' : ''}">
+                <div class="lc-h flex justify-between items-start gap-2">
+                  <div class="min-w-0"><h3 class="text-xl font-black">${esc(groupName)}</h3><p class="text-[11px] font-extrabold truncate">${esc(primaryBuyer)} · ${esc(primaryStyle)}</p></div>
+                  <span class="px-2.5 py-1 rounded-full bg-white text-[10px] font-extrabold uppercase" style="color:var(--c)">${level[1]}</span>
                 </div>
-                ${dualRowsHtml}
-                ${mpSmvEffHtml}
-                <div class="text-[10px] font-bold text-slate-500">Productivity: <strong class="text-sky-700">${productivityText(groupLines)}</strong> PCS/mesin shift</div>
-                <div class="flex items-baseline justify-between gap-2 pt-1">
-                  <div class="text-2xl font-black text-slate-800 tabular-nums leading-none">
-                    ${fmt(actual)} <span class="text-sm font-bold text-slate-400">/ ${fmt(presentTarget)}</span>
+                <div class="p-3 flex flex-col gap-2.5">
+                  <div class="flex items-center justify-between gap-2">${photoOf(main, 82)}
+                    <div class="text-center"><div class="text-4xl font-black text-slate-800 tabular-nums">${fmt(actual)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(presentTarget)}<br>${pctNow}% · HR ${maxHr}</div></div>
+                    <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${variance < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl">${fmt(Math.abs(variance))}</div><div class="text-[10px]">pcs</div></div>
                   </div>
-                  <div class="text-right">
-                    <div class="text-[10px] font-bold uppercase text-slate-400 leading-none">Komitmen</div>
-                    <div class="text-base font-black text-[#0c2d57] tabular-nums leading-tight">${fmt(dailyTarget)}</div>
+                  <div class="h-3 rounded-full bg-slate-200 overflow-hidden"><div class="h-full" style="width:${Math.min(100, pctNow)}%;background:var(--c)"></div></div>
+                  ${dualRowsHtml}
+                  <div class="box">
+                    <div><small>EFF</small><b>${formatEff(eff)}</b></div><div><small>Productivity</small><b>${productivityText(groupLines)}</b></div><div><small>Target/Hr</small><b>${fmt(perHour)}</b></div>
+                    <div><small>MP</small><b>${totalMp}</b></div><div><small>SMV</small><b>${smvText}</b></div><div><small>Forecast</small><b>${fmt(dailyTarget)}</b></div>
                   </div>
-                </div>
-                <div>
-                  <div class="flex items-center justify-between text-[11px] font-extrabold mb-1">
-                    <span class="${isBehind ? 'text-rose-600' : 'text-emerald-700'} tabular-nums">${isBehind ? fmt(variance) : '+' + fmt(variance)} PCS</span>
-                    <span class="text-slate-500 tabular-nums">${pctOfPresent}% (HR ${maxHr})</span>
-                  </div>
-                  <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                    <div class="h-full rounded-full transition-all duration-300 ${isBehind ? 'bg-rose-500' : 'bg-emerald-500'}" style="width:${pctOfPresent}%"></div>
-                  </div>
-                  <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 mt-1 tabular-nums">
-                    <span>Target/Hr: ${fmt(perHour)} PCS</span>
-                    <span>${isDualGroup ? 'Klik untuk detail A/B' : `Target HR ${maxHr}: ${fmt(presentTarget)}`}</span>
-                  </div>
+                  ${teamBox(main)}
+                  <div class="box" style="grid-template-columns:1fr auto"><b>${maxWh} HRS</b><b>Mulai ${hhmm(startOf(main))}${b.at != null && b.len ? ` · Break ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</b></div>
                 </div>
               </article>
             `;
@@ -2745,12 +2756,13 @@
         $('sessionLineText').textContent = isAdmin
           ? `Full Access · Date ${formatDateReadable(activeDate)}`
           : `Assigned: ${currentUser.assignedLine || 'Not assigned yet'} · Date ${formatDateReadable(activeDate)}`;
-        $('btnOpenAccounts')?.classList.toggle('hidden', !isAdmin);
+        $('btnOpenAccounts')?.classList.toggle('hidden', !canManage());
         $('btnOpenLineSetup')?.classList.toggle('hidden', !isAdmin);
         $('btnDeleteLine')?.classList.toggle('hidden', !isAdmin);
         // Mechanic dan QC hanya melihat: sembunyikan semua bagian input
         const viewOnly = CLOUD && VIEW_ONLY.includes(currentUser.role);
         [...wsPanel.children].forEach(c => c.classList.toggle('viewer-hide', viewOnly && !c.contains($('btnLogout')) && c !== pastBanner));
+        ['lineInfoForm', 'btnActivateDualStyle'].forEach(id => $(id)?.classList.toggle('viewer-hide', !canManage()));
         if (viewOnly) {
           $('sessionLineText').textContent = 'Akun hanya melihat. Buka Main Dashboard untuk monitoring.';
           return;
@@ -2891,7 +2903,7 @@
         const selRangeEl = $('opSelectedHourRange');
         if (selRangeEl) {
           const isCurrentHr = selectedInputHour === activeHrNow;
-          selRangeEl.textContent = `HR ${selDisplayHr} · ${getHourTimeRange(selDisplayHr + shiftOffset(line))}${isCurrentHr ? ' (Jam Saat Ini)' : ' (Koreksi)'}`;
+          selRangeEl.textContent = `HR ${selDisplayHr} · ${getHourTimeRange(selDisplayHr + shiftOffset(line), line)}${isCurrentHr ? ' (Jam Saat Ini)' : ' (Koreksi)'}`;
         }
         if (hourPillsEl) {
           hourPillsEl.innerHTML = Array.from({ length: maxHourSlot }, (_, idx) => {
@@ -2910,7 +2922,7 @@
                   <span class="text-[11px] font-black">HR ${displayHr}</span>
                   ${isNow ? `<span class="w-1.5 h-1.5 rounded-full ${isSel ? 'bg-emerald-400' : 'bg-emerald-500'}" title="Jam saat ini"></span>` : ''}
                 </div>
-                <div class="text-[9px] font-bold tabular-nums ${isSel ? 'text-sky-200' : 'text-slate-400'}">${getHourTimeRange(displayHr + shiftOffset(line))}</div>
+                <div class="text-[9px] font-bold tabular-nums ${isSel ? 'text-sky-200' : 'text-slate-400'}">${getHourTimeRange(displayHr + shiftOffset(line), line)}</div>
                 <div class="text-[10px] font-extrabold tabular-nums mt-0.5 ${isSel ? 'text-amber-300' : 'text-emerald-700'}">${fmt(val)} pcs</div>
               </button>
             `;
@@ -3185,6 +3197,60 @@
       }
 
       // ==================== PERFORMANCE MODAL ====================
+      const MANAGERS = ['admin', 'operator', 'ie', 'senior_ie'];
+      const canManage = () => !!currentUser && MANAGERS.includes(currentUser.role);
+      const TEAM = { ie: 'IE', spv: 'SPV', sie: 'Senior IE', chief: 'Chief SPV', mech: 'Mechanic', qc: 'QC' };
+      // Ambil foto/tim dari hari lain jika hari ini belum diisi
+      const inherit = (line, key, match) => line[key] || Object.keys(recordsByDate).sort().reverse()
+        .flatMap(d => recordsByDate[d].lines || []).find(l => l[key] && l[match] === line[match])?.[key];
+      const photoOf = (l, size) => { const p = inherit(l, 'photo', 'style'); return p && p.startsWith('data:image/') ? `<img src="${esc(p)}" alt="Foto style ${esc(l.style || '')}" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:12px">` : `<div style="width:${size}px;height:${size}px;border-radius:12px" class="bg-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-500">Belum ada foto</div>`; };
+      const teamBox = (l) => { const t = inherit(l, 'team', 'name') || {}; return `<div class="box"><div><small>LL</small><b>${esc(l.leader || '-')}</b></div>${Object.entries(TEAM).map(([k, n]) => `<div><small>${n}</small><b>${esc(t[k] || '-')}</b></div>`).join('')}</div>`; };
+      const toMin = (s) => /^\d\d:\d\d/.test(s || '') ? +s.slice(0, 2) * 60 + +s.slice(3, 5) : null;
+      const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      const breakOf = (l) => ({ at: toMin(l?.breakStart), len: Number(l?.breakMin) || 0 });
+      const startOf = (l) => toMin(l?.startTime) ?? (7 + shiftOffset(l)) * 60;
+
+      function renderLineDetail(line, m, activeHr, kpisEl, chartEl) {
+        const mc = Number(line.mc) || Number(line.mp) || 0, goal = goalOf(line);
+        const kpi = (t, v, red) => `<div class="rounded-xl border p-2.5 text-center ${red ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-[#0c2d57]'}"><div class="text-[10px] font-bold text-slate-500">${t}</div><div class="text-lg font-black tabular-nums">${v}</div></div>`;
+        const b = breakOf(line);
+        kpisEl.innerHTML = `<div class="col-span-full flex gap-3 items-center">${photoOf(line, 120)}<div><div class="text-lg font-black text-[#0c2d57]">${esc(line.style || '-')}</div><div class="text-xs font-bold text-slate-500">${hhmm(startOf(line))} mulai${b.at != null && b.len ? ` · istirahat ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</div>
+          ${canManage() && (!CLOUD || canEdit(line.name)) ? '<button type="button" data-edit-extra class="chip mt-2">Edit foto, tim & jam</button>' : ''}</div></div>
+          <div class="col-span-full">${teamBox(line)}</div><div data-extra class="col-span-full"></div>`
+          + kpi('Actual / Target', `${fmt(m.actual)} / ${fmt(m.presentTarget)}`) + kpi('Forecast', fmt(goal)) + kpi('Variance', fmt(m.variance), m.variance < 0)
+          + kpi('Efficiency', formatEff(m.eff)) + kpi('Actual / Plan', `${goal ? Math.round(m.actual / goal * 100) : 0}%`) + kpi('Productivity', `${productivityText([line])}`);
+        kpisEl.querySelector('[data-edit-extra]')?.addEventListener('click', () => editExtra(line, kpisEl.querySelector('[data-extra]')));
+        drawLineTrend(chartEl, line, activeHr);
+      }
+
+      function editExtra(line, box) {
+        const t = inherit(line, 'team', 'name') || {};
+        const f = (label, name, val, type = 'text', more = '') => `<label class="text-[10px] font-bold text-slate-500">${label}<input name="${name}" type="${type}" value="${esc(val ?? '')}" ${more} class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm"></label>`;
+        box.innerHTML = `<form class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl border border-slate-200">
+          <label class="col-span-full text-[10px] font-bold text-slate-500">Foto produk<input name="photo" type="file" accept="image/*" class="block text-xs"></label>
+          ${Object.entries(TEAM).map(([k, n]) => f(n, k, t[k], 'text', 'maxlength="40"')).join('')}
+          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Mulai istirahat', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin, 'number', 'min="0" max="120"')}${f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"')}
+          <button class="col-span-full py-2 rounded-xl bg-[#0c2d57] text-white text-sm font-extrabold">Simpan</button></form>`;
+        box.firstElementChild.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const d = new FormData(e.target), file = d.get('photo');
+          try {
+            if (file?.size) { // diperkecil agar sinkron tetap ringan
+              const img = await createImageBitmap(file), k = Math.min(1, 360 / Math.max(img.width, img.height));
+              const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
+              c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+              line.photo = c.toDataURL('image/jpeg', 0.7);
+            }
+          } catch (_) { return showToast('Foto tidak bisa dibaca. Gunakan JPG atau PNG.'); }
+          // Rekaman bisa terganti oleh sinkron saat form terbuka, jadi ambil yang terbaru
+          const cur = getActiveRecord().lines.find(l => l.name === line.name) || line;
+          cur.photo = line.photo || cur.photo;
+          cur.team = Object.fromEntries(Object.keys(TEAM).map(k => [k, String(d.get(k)).trim()]));
+          ['startTime', 'breakStart', 'breakMin', 'mc'].forEach(k => cur[k] = d.get(k));
+          persistState(); renderAll(); openPerfModal(cur.name);
+        });
+      }
+
       function openPerfModal(lineName = null) {
         currentPerfModalLine = lineName;
         const modal = $('perfModal');
@@ -3347,16 +3413,8 @@
 
           $('perfModalSub').textContent = `${line.buyer} · ${line.style} · LL: ${line.leader} · ${formatDateReadable(activeDate)}`;
           $('perfModalTitle').textContent = `${line.name} — Hourly Performance`;
-          $('perfChartCaption').textContent = `Output per Hour vs Target/Hr (${fmt(m.perHour)} PCS/hr)`;
-
-          kpisEl.innerHTML = `
-            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Actual / Target</div><div class="text-base sm:text-lg font-black text-slate-800 tabular-nums">${fmt(m.actual)} / ${fmt(m.presentTarget)}</div></div>
-            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Target / Hr</div><div class="text-base sm:text-lg font-black text-[#0c2d57] tabular-nums">${fmt(m.perHour)}</div></div>
-            <div class="rounded-xl ${isBehind ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'} border p-2.5 text-center"><div class="text-[10px] font-bold uppercase opacity-75">Variance</div><div class="text-base sm:text-lg font-black tabular-nums">${isBehind ? fmt(m.variance) : '+' + fmt(m.variance)}</div></div>
-            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Efficiency</div><div class="text-base sm:text-lg font-black ${m.eff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(m.eff)}</div></div>
-          `;
-
-          drawLineTrend(chartEl, line, activeHr);
+          $('perfChartCaption').textContent = `Actual vs Target per Hour (Date: ${formatDateReadable(activeDate)})`;
+          renderLineDetail(line, m, activeHr, kpisEl, chartEl);
         }
 
         modal.classList.remove('hidden');
@@ -3364,6 +3422,7 @@
       }
 
       function closePerfModal() {
+        $('perfModalKpis')?.querySelector('form')?.remove();
         const modal = $('perfModal');
         modal?.classList.add('hidden');
         modal?.classList.remove('flex');
@@ -3480,7 +3539,7 @@
         btn.addEventListener('click', () => {
           chartPeriod = btn.dataset.pmPeriod;
           renderDashboard();
-          openPerfModal(currentPerfModalLine);
+          if (!$('perfModalKpis').querySelector('form')) openPerfModal(currentPerfModalLine);
         });
       });
 
@@ -3662,7 +3721,7 @@
           if (!Array.isArray(rec.logs)) rec.logs = [];
           rec.logs.unshift({
             line: line.name,
-            change: diff >= 0 ? `+${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog + shiftOffset(line))})` : `${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog + shiftOffset(line))})`,
+            change: diff >= 0 ? `+${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog + shiftOffset(line), line)})` : `${diff} (HR ${displayHrLog} · ${getHourTimeRange(displayHrLog + shiftOffset(line), line)})`,
             total: getLineFullDayActual(line),
             time: new Date().toTimeString().slice(0, 8)
           });
