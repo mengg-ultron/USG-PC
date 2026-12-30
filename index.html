@@ -950,6 +950,15 @@
       let saveTimer = null;
       let toastTimer = null;
 
+      // Tandai satu HR yang memuat istirahat (atau HR pertama sesudahnya bila istirahat tepat di pergantian jam)
+      function breakTag(hrNum, line) {
+        const br = breakOf(line);
+        if (br.at == null || !br.len) return '';
+        const [from, to] = getHourTimeRange(hrNum, line).split(' - ').map(toMin);
+        if (!(from <= br.at + br.len && to > br.at)) return '';
+        return `<span style="display:block;margin-top:2px;padding:1px 6px;border-radius:99px;background:#fef3c7;color:#92400e;font-size:9px;font-weight:800;white-space:nowrap">☕ Istirahat ${hhmm(br.at)}-${hhmm(br.at + br.len)}</span>`;
+      }
+
       function getHourTimeRange(hrNum, line) {
         const br = breakOf(line);
         let t = startOf(line), from = t;
@@ -2405,7 +2414,7 @@
           <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
             ${bar('t', tgt / top, '#d5dde8', Math.round(tgt), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (tgt || 1) * 100)}%;background:${r.v >= Math.round(tgt) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ''}
-            </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span></div></div>`).join('')}</div></div>`;
+            </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span>${breakTag(r.hr, line)}</div></div>`).join('')}</div></div>`;
         el.querySelectorAll('[data-chip]').forEach(c => c.addEventListener('click', () => {
           const off = c.classList.toggle('off'); c.setAttribute('aria-pressed', String(!off));
           el.querySelectorAll(`[data-s="${c.dataset.chip}"]`).forEach(x => x.style.visibility = off ? 'hidden' : 'visible');
@@ -2963,7 +2972,7 @@
                   <span class="text-[11px] font-black">HR ${displayHr}</span>
                   ${isNow ? `<span class="w-1.5 h-1.5 rounded-full ${isSel ? 'bg-emerald-400' : 'bg-emerald-500'}" title="Jam saat ini"></span>` : ''}
                 </div>
-                <div class="text-[9px] font-bold tabular-nums ${isSel ? 'text-sky-200' : 'text-slate-400'}">${getHourTimeRange(displayHr + shiftOffset(line), line)}</div>
+                <div class="text-[9px] font-bold tabular-nums ${isSel ? 'text-sky-200' : 'text-slate-400'}">${getHourTimeRange(displayHr + shiftOffset(line), line)}</div>${breakTag(displayHr + shiftOffset(line), line)}
                 <div class="text-[10px] font-extrabold tabular-nums mt-0.5 ${isSel ? 'text-amber-300' : 'text-emerald-700'}">${fmt(val)} pcs</div>
               </button>
             `;
