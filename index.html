@@ -111,6 +111,11 @@
   <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   #btnTv{position:fixed;right:16px;bottom:16px;z-index:50}
+  #modeNav{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:45;display:flex;gap:6px;padding:7px;border-radius:999px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border:1px solid #e2e8f0;box-shadow:0 14px 32px -12px rgba(12,45,87,.4);white-space:nowrap}
+  #modeNav .mode-tab{display:flex;align-items:center;gap:10px;padding:12px 22px;border-radius:999px;font-size:14px;font-weight:800;color:#0c2d57}
+  #modeNav .mode-tab svg{width:20px;height:20px}
+  #modeNav .mode-tab.is-active{background:linear-gradient(135deg,#2a5592,#0c2d57);color:#fff}
+  body{padding-bottom:88px}
   @media (max-width:768px){#btnTv{display:none}}
   #tv{position:fixed;inset:0;z-index:150;background:#eef2f7;color:#0c2d57;display:flex;flex-direction:column;padding:2vh 2vw;gap:2vh;overflow:hidden}
   #tv header{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:2.2vw}
@@ -164,10 +169,6 @@
           </span>
         </div>
 
-        <div class="inline-flex items-center justify-center p-1 rounded-full bg-slate-100/90 border border-slate-200 shadow-inner self-center">
-          <button type="button" data-mode="dashboard" class="mode-tab px-5 py-1.5 rounded-full text-xs font-extrabold transition">Main Dashboard</button>
-          <button type="button" data-mode="operator" class="mode-tab px-5 py-1.5 rounded-full text-xs font-bold transition">Login / Input</button>
-        </div>
 
         <div class="flex flex-col items-center lg:items-end">
           <div id="liveClock" class="text-2xl sm:text-3xl font-black tracking-tight text-slate-800 tabular-nums leading-none">00:00:00</div>
@@ -175,6 +176,11 @@
         </div>
       </div>
     </header>
+
+    <nav id="modeNav" aria-label="Menu utama">
+      <button type="button" data-mode="dashboard" class="mode-tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Main Dashboard</button>
+      <button type="button" data-mode="operator" class="mode-tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 21c0-4 3-6 7-6s7 2 7 6"/></svg><span id="navLoginLabel">Login</span></button>
+    </nav>
 
     <!-- ==================== TAB 1: MAIN DASHBOARD ==================== -->
     <main id="dashboardView" class="flex flex-col gap-5">
@@ -947,7 +953,6 @@
         if (mode === 'operator' && CLOUD && !currentUser) {
           if (!sb) return showToast('Tidak ada koneksi, belum bisa login.');
           if (!$('cloudLogin')) showCloudLogin();
-          return;
         }
         currentMode = mode === 'operator' ? 'operator' : 'dashboard';
         const dashView = $('dashboardView');
@@ -963,9 +968,7 @@
         }
         document.querySelectorAll('.mode-tab').forEach(btn => {
           const active = btn.dataset.mode === currentMode;
-          btn.className = active
-            ? 'mode-tab px-5 py-1.5 rounded-full text-xs font-extrabold bg-[#0c2d57] text-white shadow-sm transition'
-            : 'mode-tab px-5 py-1.5 rounded-full text-xs font-bold text-slate-600 hover:bg-white transition';
+          btn.classList.toggle('is-active', active);
         });
         renderAll();
       }
@@ -1212,24 +1215,24 @@
       }
 
       function showCloudLogin() {
-        const key = (k, cls) => `<button type="button" data-key="${k}" class="py-3.5 rounded-xl font-black text-lg ${cls || 'bg-slate-100 text-slate-700'}">${k}</button>`;
-        document.body.insertAdjacentHTML('beforeend', `
-          <div id="cloudLogin" class="fixed inset-0 z-[100] overflow-y-auto flex flex-col items-center p-4" style="position:fixed;inset:0;z-index:100;background:#eef2f8">
-            <img src="splash.png" alt="PT Ungaran Sari Garments Congol" style="width:min(80vw,340px);margin:12px 0">
-            <form class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-xl flex flex-col gap-3">
-              <h3 class="text-xl font-black text-[#0c2d57] text-center">Line Leader / Admin Login</h3>
-              <p class="text-xs font-bold text-slate-400 text-center">Login untuk menginput atau mengubah data</p>
-              <input name="u" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" required class="px-4 py-3 rounded-xl border border-slate-300 font-bold" />
-              <input name="p" type="password" placeholder="PIN" inputmode="numeric" maxlength="12" autocomplete="current-password" required class="px-4 py-3 rounded-xl border border-slate-300 font-black text-center tracking-widest" />
+        const key = (k, cls) => `<button type="button" data-key="${k}" class="py-3.5 rounded-2xl font-black text-lg ${cls || 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">${k}</button>`;
+        const field = 'class="w-full px-5 py-3.5 rounded-2xl border border-slate-300 font-bold focus:outline-none focus:ring-2 focus:ring-[#0c2d57]';
+        const panel = $('loginPanel');
+        panel.className = 'glass-card rounded-3xl p-6 sm:p-10 max-w-xl w-full mx-auto';
+        panel.innerHTML = `
+          <div id="cloudLogin">
+            <form class="flex flex-col gap-3">
+              <h2 class="text-2xl font-black text-[#0c2d57] text-center">Line Leader / Admin Login</h2>
+              <p class="text-xs font-bold text-slate-500 text-center mb-2">Masuk dengan Username dan PIN Anda</p>
+              <input name="u" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" required ${field}" />
+              <input name="p" type="password" placeholder="PIN" inputmode="numeric" maxlength="12" autocomplete="current-password" required ${field} text-center tracking-widest" />
+              <div class="grid grid-cols-3 gap-2.5">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => key(n)).join('')}${key('CLR', 'bg-rose-50 hover:bg-rose-100 text-rose-700')}${key(0)}<button class="py-3.5 rounded-2xl bg-[#0c2d57] hover:bg-sky-900 text-white font-black text-sm">ENTER</button></div>
               <p class="text-xs font-bold text-rose-600 text-center" role="alert"></p>
-              <div class="grid grid-cols-3 gap-2">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => key(n)).join('')}${key('CLR', 'bg-rose-50 text-rose-700')}${key(0)}<button class="py-3.5 rounded-xl bg-[#0c2d57] text-white font-black text-sm">ENTER</button></div>
-              <button type="button" data-back class="py-2 text-xs font-extrabold text-sky-700">&larr; Kembali ke monitoring</button>
             </form>
-          </div>`);
+          </div>`;
         const form = $('cloudLogin').querySelector('form');
         const { u, p } = form.elements;
         const say = (t) => { form.querySelector('[role="alert"]').textContent = t; };
-        form.querySelector('[data-back]').addEventListener('click', () => $('cloudLogin').remove());
         form.addEventListener('click', (e) => {
           const k = e.target.closest('[data-key]')?.dataset.key;
           if (k) p.value = k === 'CLR' ? '' : (p.value + k).slice(0, 12);
@@ -1866,7 +1869,7 @@
       }
 
       function renderQuickLogin() {
-        if (CLOUD) { $('quickLoginList').parentElement.classList.add('hidden'); return; }
+        if (CLOUD) { $('quickLoginList')?.parentElement.classList.add('hidden'); return; }
         $('quickLoginList').innerHTML = accounts.map(a => {
           const admin = a.role === 'admin';
           return `<button type="button" data-quick-login="${esc(a.username)}" class="flex items-center gap-2.5 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition text-left min-w-0">
@@ -2711,6 +2714,7 @@
 
       // ==================== OPERATOR HUB ====================
       function renderOperatorHub() {
+        $('navLoginLabel').textContent = currentUser ? 'Input' : 'Login';
         const loginPanel = $('loginPanel');
         const wsPanel = $('workspacePanel');
         if (!currentUser) {
