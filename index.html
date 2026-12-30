@@ -166,7 +166,7 @@
 
         <div class="inline-flex items-center justify-center p-1 rounded-full bg-slate-100/90 border border-slate-200 shadow-inner self-center">
           <button type="button" data-mode="dashboard" class="mode-tab px-5 py-1.5 rounded-full text-xs font-extrabold transition">Main Dashboard</button>
-          <button type="button" data-mode="operator" class="mode-tab px-5 py-1.5 rounded-full text-xs font-bold transition">Line Leader / Admin Input</button>
+          <button type="button" data-mode="operator" class="mode-tab px-5 py-1.5 rounded-full text-xs font-bold transition">Login / Input</button>
         </div>
 
         <div class="flex flex-col items-center lg:items-end">
@@ -944,6 +944,11 @@
 
       // ==================== MODE SWITCHER ====================
       function setMode(mode) {
+        if (mode === 'operator' && CLOUD && !currentUser) {
+          if (!sb) return showToast('Tidak ada koneksi, belum bisa login.');
+          if (!$('cloudLogin')) showCloudLogin();
+          return;
+        }
         currentMode = mode === 'operator' ? 'operator' : 'dashboard';
         const dashView = $('dashboardView');
         const opView = $('operatorView');
@@ -984,6 +989,7 @@
       const stable = (o) => JSON.stringify(o, Object.keys(o || {}).sort());
       const check = (res) => { if (res.error) throw res.error; return res.data; };
       function saveCloudCache() {
+        if (!currentUser) return; // tamu tidak boleh menimpa input yang belum terkirim
         try { localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify({ recordsByDate, accounts, base })); } catch (_) {}
       }
 
@@ -1032,7 +1038,7 @@
       // Hanya mengambil baris yang berubah sejak sinkron terakhir
       async function pullAll() {
         const mark = edits;
-        check(await sb.rpc('pcc_rollover', { p_date: getTodayKey() }));
+        if (currentUser) check(await sb.rpc('pcc_rollover', { p_date: getTodayKey() }));
         const first = !base.since;
         // Mundur 1 menit agar perubahan yang tersimpan hampir bersamaan tidak terlewat
         const since = first ? '1970-01-01T00:00:00Z' : new Date(Date.parse(base.since) - 60000).toISOString();
@@ -1080,16 +1086,38 @@
         currentUser.assignedLine = names[0] || String(currentUser.line || '').split(',')[0].trim() || null;
       }
 
-      async function startCloud() {
+      function loadCloudCache() {
+        recordsByDate = {};
+        base = { rows: {}, accounts: '' };
         try {
           const cache = JSON.parse(localStorage.getItem(CLOUD_STORAGE_KEY) || 'null');
           if (cache) ({ recordsByDate, base } = cache);
         } catch (_) {}
+      }
+
+      // Pembaruan otomatis, dipakai tamu maupun yang sudah login
+      let liveStarted = false;
+      function startLive() {
+        if (!liveStarted) {
+          liveStarted = true;
+          sb.channel('pcc').on('postgres_changes', { event: '*', schema: 'public' }, queueSync)
+            .subscribe(status => { if (status === 'SUBSCRIBED') queueSync(); });
+          window.addEventListener('online', queueSync);
+          setInterval(syncNow, 30000);
+        }
+        syncNow();
+      }
+
+      async function startCloud() {
+        loadCloudCache();
         if (!window.supabase) { setStorageStatus('offline', 'Offline'); return; }
         sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         const { data } = await sb.auth.getSession();
         if (data.session && await enterApp(data.session.user.id)) return;
-        showCloudLogin();
+        // Belum login: tampilkan monitoring saja, ambil semua data terbaru dari server
+        base = { rows: {}, accounts: '' };
+        renderAll();
+        startLive();
       }
 
       async function enterApp(userId) {
@@ -1104,17 +1132,15 @@
           if (saved?.user_id === userId) profile = saved;
         }
         if (!profile) return false;
+        loadCloudCache(); // kembalikan input yang belum terkirim
+        edits++; // batalkan pengambilan data tamu yang masih berjalan
         currentUser = { username: profile.username, name: profile.name, role: profile.role, line: profile.line, assignedLine: profile.line };
         accounts = [currentUser];
         applyAssignedLine();
         if (currentUser.assignedLine) activeLineName = currentUser.assignedLine;
         $('cloudLogin')?.remove();
         renderAll();
-        sb.channel('pcc').on('postgres_changes', { event: '*', schema: 'public' }, queueSync)
-          .subscribe(status => { if (status === 'SUBSCRIBED') queueSync(); });
-        window.addEventListener('online', queueSync);
-        setInterval(syncNow, 30000);
-        syncNow();
+        startLive();
         return true;
       }
 
@@ -1192,16 +1218,18 @@
             <img src="splash.png" alt="PT Ungaran Sari Garments Congol" style="width:min(80vw,340px);margin:12px 0">
             <form class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-xl flex flex-col gap-3">
               <h3 class="text-xl font-black text-[#0c2d57] text-center">Line Leader / Admin Login</h3>
-              <p class="text-xs font-bold text-slate-400 text-center">Masuk dengan Username dan PIN</p>
+              <p class="text-xs font-bold text-slate-400 text-center">Login untuk menginput atau mengubah data</p>
               <input name="u" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" required class="px-4 py-3 rounded-xl border border-slate-300 font-bold" />
               <input name="p" type="password" placeholder="PIN" inputmode="numeric" maxlength="12" autocomplete="current-password" required class="px-4 py-3 rounded-xl border border-slate-300 font-black text-center tracking-widest" />
               <p class="text-xs font-bold text-rose-600 text-center" role="alert"></p>
               <div class="grid grid-cols-3 gap-2">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => key(n)).join('')}${key('CLR', 'bg-rose-50 text-rose-700')}${key(0)}<button class="py-3.5 rounded-xl bg-[#0c2d57] text-white font-black text-sm">ENTER</button></div>
+              <button type="button" data-back class="py-2 text-xs font-extrabold text-sky-700">&larr; Kembali ke monitoring</button>
             </form>
           </div>`);
         const form = $('cloudLogin').querySelector('form');
         const { u, p } = form.elements;
         const say = (t) => { form.querySelector('[role="alert"]').textContent = t; };
+        form.querySelector('[data-back]').addEventListener('click', () => $('cloudLogin').remove());
         form.addEventListener('click', (e) => {
           const k = e.target.closest('[data-key]')?.dataset.key;
           if (k) p.value = k === 'CLR' ? '' : (p.value + k).slice(0, 12);
@@ -1211,8 +1239,16 @@
           say('Memeriksa...');
           const { data, error } = await sb.auth.signInWithPassword({ email: u.value.trim().toLowerCase() + EMAIL_DOMAIN, password: p.value });
           p.value = '';
-          if (error) return say('Username atau PIN salah, atau tidak ada koneksi.');
+          if (error) {
+            // Tampilkan penyebab asli supaya mudah dilacak
+            const why = /invalid login credentials/i.test(error.message) ? 'Username atau PIN salah, atau akun belum dibuat di Supabase.'
+              : /email not confirmed/i.test(error.message) ? 'Akun belum dikonfirmasi di Supabase (Auto Confirm).'
+              : /fetch|network/i.test(error.message) ? 'Tidak bisa terhubung ke server. Cek internet atau status project Supabase.'
+              : `Gagal masuk: ${error.message}`;
+            return say(why);
+          }
           if (!await enterApp(data.user.id)) { await sb.auth.signOut(); say('Akun belum diberi peran. Hubungi Admin.'); }
+          else setMode('operator');
         });
       }
 
