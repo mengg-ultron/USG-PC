@@ -2946,6 +2946,7 @@
           selRangeEl.textContent = `HR ${selDisplayHr} · ${getHourTimeRange(selDisplayHr + shiftOffset(line), line)}${isCurrentHr ? ' (Jam Saat Ini)' : ' (Koreksi)'}`;
         }
         if (hourPillsEl) {
+          renderHourTimeBar(line, hourPillsEl);
           hourPillsEl.innerHTML = Array.from({ length: maxHourSlot }, (_, idx) => {
             const hr = idx + 1;
             const displayHr = startHrOffset + idx;
@@ -3353,6 +3354,30 @@
           ['startTime', 'breakStart', 'breakMin', 'mc', 'type'].forEach(k => cur[k] = d.get(k));
           persistState(); renderAll(); openPerfModal(cur.name);
         });
+      }
+
+      function renderHourTimeBar(line, pills) {
+        let el = $('hrTimeBar');
+        if (!el) { el = document.createElement('form'); el.id = 'hrTimeBar'; el.className = 'flex flex-wrap items-end gap-2 mb-2 w-full'; pills.before(el); }
+        el.hidden = CLOUD && !canManage();
+        // Tidak dibangun ulang jika datanya sama, agar ketikan tidak hilang saat sinkron
+        const sig = [activeDate, line.name, line.startTime, line.breakStart, line.breakMin].join('|');
+        if (el.dataset.sig === sig) return;
+        el.dataset.sig = sig;
+        const f = (label, name, type, value, more = '') => `<label class="flex flex-col text-[10px] font-bold text-slate-500">${label}<input name="${name}" type="${type}" value="${esc(value ?? '')}" ${more} class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-[#0c2d57]"></label>`;
+        el.innerHTML = f('Jam mulai HR 1', 'startTime', 'time', hhmm(startOf(line)), 'required')
+          + f('Jam istirahat', 'breakStart', 'time', line.breakStart)
+          + f('Lama (menit)', 'breakMin', 'number', line.breakMin, 'min="0" max="120" style="width:90px"')
+          + '<button class="px-3 py-2 rounded-lg bg-[#0c2d57] text-white text-xs font-extrabold">Simpan jam</button>';
+        el.onsubmit = (e) => {
+          e.preventDefault();
+          const d = new FormData(el);
+          const cur = getActiveRecord().lines.find(l => l.name === line.name);
+          if (!cur) return;
+          ['startTime', 'breakStart', 'breakMin'].forEach(k => cur[k] = d.get(k));
+          if (cur.breakStart && !Number(cur.breakMin)) cur.breakMin = '30';
+          persistState(); renderAll(); showToast('Jam kerja dan istirahat disimpan.');
+        };
       }
 
       function openPerfModal(lineName = null) {
