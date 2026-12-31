@@ -159,6 +159,10 @@
 .lc.s80{--c:#a16207}.lc.s70{--c:#c2410c}.lc.s0{--c:#be123c}
 .lc-h{background:var(--c);color:#fff;padding:12px 14px}
 .lc.crit{animation:crit 3.2s ease-in-out infinite}
+/* Complete: lampu hijau berkilau kedap-kedip */
+.lc.done{animation:done 1.4s ease-in-out infinite}
+@keyframes done{0%,100%{box-shadow:0 0 0 1px rgba(16,185,129,.4),0 0 4px rgba(16,185,129,.25)}50%{box-shadow:0 0 0 6px rgba(52,211,153,.75),0 0 28px 6px rgba(16,185,129,.7)}}
+@media (prefers-reduced-motion:reduce){.lc.done{animation:none;box-shadow:0 0 0 4px #10b981}}
 @keyframes crit{0%,100%{box-shadow:0 0 0 1px rgba(225,29,72,.35),0 0 4px rgba(225,29,72,.2)}50%{box-shadow:0 0 0 7px rgba(225,29,72,.45),0 0 24px rgba(225,29,72,.55)}}
 @media (prefers-reduced-motion:reduce){.lc.crit{animation:none;box-shadow:0 0 0 4px #e11d48}}
 .box{background:rgba(226,232,240,.55);border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px}
@@ -185,7 +189,7 @@
 <style>
   #fxLayer{position:fixed;inset:0;pointer-events:none;z-index:120;overflow:hidden}
   .fx{position:absolute;left:0;top:0;will-change:transform,opacity}
-  .fx-coin{border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7c2,#fbbf24 45%,#d97706);border:2px solid #fde68a;box-shadow:0 0 12px 3px rgba(251,191,36,.65);display:flex;align-items:center;justify-content:center;color:#92400e;font-weight:900}
+  .fx-coin{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M22 6 6 15 2 30l12 4 2-5v29h32V29l2 5 12-4-4-15-16-9c-1 5-5 8-10 8s-9-3-10-8z' fill='%23fbbf24' stroke='%2392400e' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M22 6c1 5 5 8 10 8s9-3 10-8' fill='none' stroke='%23fff7c2' stroke-width='3'/%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 0 6px rgba(251,191,36,.9))}
   .fx-num{font-weight:900;font-size:22px;padding:2px 12px;border-radius:99px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.25);white-space:nowrap}
   .fx-spark{width:8px;height:8px;background:#fde047;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
   #btnCoinSound{align-self:flex-end;padding:4px 12px;border-radius:99px;border:1px solid #e2e8f0;background:#fff;font-size:11px;font-weight:800;color:#334155}
@@ -2887,11 +2891,20 @@
           grid.querySelectorAll('[data-line-card]').forEach(card => {
             card.addEventListener('click', () => openPerfModal(card.dataset.lineCard));
             const scroller = card.querySelector('.lc-scroll');
+            // Lampu kartu mengikuti line yang sedang tampil: merah = Critical, hijau = Complete
+            const faces = card.querySelectorAll('.lc-face');
+            const light = (i) => {
+              const face = faces[i] || faces[0];
+              card.classList.toggle('crit', !!face?.classList.contains('s0'));
+              card.classList.toggle('done', !!face?.classList.contains('s100'));
+            };
+            light(cardFace[card.dataset.lineCard] || 0);
             if (scroller) {
               const name = card.dataset.lineCard, tabs = [...card.querySelectorAll('[data-face]')];
               const mark = () => {
                 const i = Math.round(scroller.scrollLeft / (scroller.clientWidth || 1));
                 cardFace[name] = i;
+                light(i);
                 tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(n === i)));
               };
               tabs.forEach(t => t.addEventListener('click', (e) => { e.stopPropagation(); scroller.scrollTo({ left: scroller.clientWidth * Number(t.dataset.face), behavior: 'smooth' }); }));
@@ -4127,7 +4140,7 @@
           { duration: 1400, easing: 'ease-out' });
         num.style.color = up ? '#047857' : '#e11d48';
         if (!up || calm) return;
-        spawn('fx-coin', '★', 38, [
+        spawn('fx-coin', '', 44, [
           { transform: at(46, -10, 'scale(0) rotateY(0deg)'), opacity: 0 },
           { transform: at(46, -30, 'scale(1.25) rotateY(360deg)'), opacity: 1, offset: .4 },
           { transform: at(46, -46, 'scale(.8) rotateY(720deg)'), opacity: 0 }], { duration: 900 });
@@ -4138,7 +4151,7 @@
         if (!collect) return;
         for (let i = 0; i < 7; i++) {
           const sx = (Math.random() - .5) * 240, sy = 90 + Math.random() * 90;
-          spawn('fx-coin', '', 16, [
+          spawn('fx-coin', '', 22, [
             { transform: at(sx, sy, 'scale(.4)'), opacity: 0 },
             { transform: at(sx * .7, sy * .2 - 50, 'scale(1.2) rotateY(360deg)'), opacity: 1, offset: .5 },
             { transform: at(0, 0, 'scale(.5) rotateY(720deg)'), opacity: .2 }], { duration: 750, delay: i * 55, easing: 'cubic-bezier(.45,0,.7,1)' });
@@ -4146,7 +4159,7 @@
         setTimeout(() => target.isConnected && target.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(.96)' }, { transform: 'scale(1)' }], { duration: 420 }), 1000);
       }
 
-      // Suara koin dibuat langsung oleh browser; baru aktif setelah ada sentuhan/klik
+      // Suara notifikasi dibuat langsung oleh browser; baru aktif setelah ada sentuhan/klik
       function fxUnlock() {
         if (!fxSound) return;
         const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -4171,7 +4184,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'btnCoinSound';
-        const label = () => { btn.textContent = fxSound ? '🔊 Suara koin: aktif' : '🔇 Suara koin: mati'; btn.setAttribute('aria-pressed', fxSound); };
+        const label = () => { btn.textContent = fxSound ? '🔊 Suara notifikasi: aktif' : '🔇 Suara notifikasi: mati'; btn.setAttribute('aria-pressed', fxSound); };
         btn.addEventListener('click', () => {
           fxSound = !fxSound;
           try { localStorage.setItem('pcc_coin_sound', fxSound ? 'on' : 'off'); } catch (_) {}
