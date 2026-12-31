@@ -2655,7 +2655,8 @@
         const first = Math.max(1, Math.floor(Number(line.startHr) || 1));
         const mc = Number(line.mc) || 0, mp = Number(line.mp) || 0, smv = parseDecimal(line.smv) || 0;
         const tgt = m.exactPerHour || 0;
-        const rows = m.slots.map((v, i) => ({ hr: first + i, v, done: v > 0 || first + i < activeHr,
+        const nextHr = forecastOf(line)?.hours[0]?.hr;
+        const rows = m.slots.map((v, i) => ({ hr: first + i, v, done: v > 0 || (first + i < activeHr && first + i !== nextHr),
           plan: tgt ? v / tgt * 100 : 0, eff: mp ? v * smv / (mp * 60) * 100 : 0, prod: mc ? v * 8 / mc : 0 }));
         const top = Math.max(tgt, ...rows.map(r => r.v), 1), maxProd = Math.max(...rows.map(r => r.prod), 1);
         const bar = (key, h, color, label, inner = '') => `<div data-s="${key}" style="width:22px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font-size:9px;font-weight:800;white-space:nowrap">${label}</span><div style="position:relative;width:100%;height:${Math.min(1, h) * 85}%;background:${color};border-radius:5px 5px 0 0">${inner}</div></div>`;
