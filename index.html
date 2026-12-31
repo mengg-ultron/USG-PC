@@ -174,6 +174,12 @@
 .kc-i{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}.kc-i svg{width:24px;height:24px}
 .kc-t{font-size:13px;font-weight:800;padding-right:48px}.kc-v{font-size:clamp(28px,4vw,42px);font-weight:900;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}.kc-v small{font-size:13px}.kc-s{font-size:11px;font-weight:700;margin-top:4px;position:relative;z-index:1}
 #floatBar input{font-size:12px;font-weight:800;color:#0c2d57;background:#fff;border-radius:99px;padding:6px 10px}
+.lc-face{min-width:0;--c:#047857}.lc-face.s80{--c:#a16207}.lc-face.s70{--c:#c2410c}.lc-face.s0{--c:#be123c}
+.lc-face{min-width:0}.lc-scroll{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.lc-scroll::-webkit-scrollbar{display:none}.lc-scroll>.lc-face{flex:0 0 100%;scroll-snap-align:start}
+.lc-tabs{display:flex;align-items:center;gap:6px;padding:8px 10px}.lc-tabs button{padding:4px 12px;border-radius:99px;border:1px solid #cbd5e1;font-size:11px;font-weight:800;color:#0c2d57}
+.lc-tabs button[aria-pressed="true"]{background:#0c2d57;border-color:#0c2d57;color:#fff}.lc-tabs span{margin-left:auto;font-size:10px;font-weight:700;color:#64748b}
+.lc-edit{padding:3px 10px;border-radius:99px;border:1px solid rgba(255,255,255,.8);background:rgba(0,0,0,.18);color:#fff;font-size:11px;font-weight:800}
 </style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
@@ -2769,35 +2775,69 @@
             if (isBehind) behindList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
             if (eff < 80) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
 
-            const pctNow = presentTarget > 0 ? Math.round(actual / presentTarget * 100) : 0;
-            const level = !presentTarget || pctNow >= 100 ? ['s100', 'Complete'] : pctNow >= 80 ? ['s80', 'Alert'] : pctNow >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical'];
-            const main = groupLines[0], b = breakOf(main);
-            return `
-              <article data-line-card="${esc(groupName)}" class="lc glass-card ${level[0]} ${level[0] === 's0' ? 'crit' : ''}">
+            // Satu "wajah" kartu; line A/B masing-masing punya wajah sendiri yang bisa digeser
+            const levelOf = (act, tgt) => { const p = tgt > 0 ? Math.round(act / tgt * 100) : 0; return !tgt || p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
+            const face = (lines, countKey) => {
+              let act = 0, tgt = 0, day = 0, mp = 0, prod = 0, avail = 0, wh = 0, hr = 1;
+              lines.forEach(l => { const m = calcLineMetrics(l, activeHr); act += m.actual; tgt += m.presentTarget; day += goalOf(l); mp += Number(l.mp) || 0; prod += m.producedMins; avail += m.availableMins; wh = Math.max(wh, m.wh); hr = Math.max(hr, m.hr); });
+              const fEff = avail > 0 ? Math.min(150, Math.round(prod / avail * 10000) / 100) : 0;
+              const diff = act - tgt, pct = tgt > 0 ? Math.round(act / tgt * 100) : 0, level = levelOf(act, tgt);
+              const main = lines[0], b = breakOf(main);
+              const meta = [...new Set(lines.map(l => l.buyer))].concat(lines.map(l => l.style)).filter(v => v && v !== '-').join(' · ');
+              const editable = lines.length === 1 && canManage() && (!CLOUD || canEdit(main.name));
+              return `<div class="lc-face ${level[0]}">
                 <div class="lc-h flex justify-between items-start gap-2">
-                  <div class="min-w-0"><h3 class="text-xl font-black">${esc(groupName)}</h3><p class="text-[11px] font-extrabold truncate">${esc([primaryBuyer, primaryStyle].map(v => String(v).replace(/(^|[\/·]\s*)-(?=\s*($|[\/·]))/g, '$1').trim()).filter(Boolean).join(' · '))}</p></div>
-                  <span class="px-2.5 py-1 rounded-full bg-white text-[10px] font-extrabold uppercase" style="color:var(--c)">${level[1]}</span>
+                  <div class="min-w-0"><h3 class="text-xl font-black">${esc(lines.length === 1 ? main.name : groupName)}</h3><p class="text-[11px] font-extrabold truncate">${esc(meta)}</p></div>
+                  <div class="flex flex-col items-end gap-1.5 shrink-0">
+                    <span class="px-2.5 py-1 rounded-full bg-white text-[10px] font-extrabold uppercase" style="color:var(--c)">${level[1]}</span>
+                    ${editable ? `<button type="button" data-edit-line="${esc(main.name)}" aria-label="Edit informasi ${esc(main.name)}" class="lc-edit">✎ Edit</button>` : ''}
+                  </div>
                 </div>
                 <div class="p-3 flex flex-col gap-2.5">
                   <div class="flex items-center justify-between gap-2">${photoOf(main, 82)}
-                    <div class="text-center"><div data-count="${esc(groupName)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(actual)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(presentTarget)}<br>${pctNow}% · HR ${maxHr}</div></div>
-                    <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${variance < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl">${fmt(Math.abs(variance))}</div><div class="text-[10px]">pcs</div></div>
+                    <div class="text-center"><div data-count="${esc(countKey)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(act)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(tgt)}<br>${pct}% · HR ${hr}</div></div>
+                    <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${diff < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl">${fmt(Math.abs(diff))}</div><div class="text-[10px]">pcs</div></div>
                   </div>
-                  <div class="h-3 rounded-full bg-slate-200 overflow-hidden"><div class="h-full" style="width:${Math.min(100, pctNow)}%;background:var(--c)"></div></div>
-                  ${groupLines.length > 1 ? dualRowsHtml : ''}
+                  <div class="h-3 rounded-full bg-slate-200 overflow-hidden"><div class="h-full" style="width:${Math.min(100, pct)}%;background:var(--c)"></div></div>
                   <div class="box">
-                    <div><small>EFF</small><b>${formatEff(eff)}</b></div><div><small>Productivity</small><b>${productivityText(groupLines)}</b></div><div><small>Target/Hr</small><b>${fmt(perHour)}</b></div>
-                    <div><small>MP</small><b>${totalMp}</b></div><div><small>SMV</small><b>${smvText}</b></div><div><small>Forecast</small><b>${fmt(dailyTarget)}</b></div>
+                    <div><small>EFF</small><b>${formatEff(fEff)}</b></div><div><small>Productivity</small><b>${productivityText(lines)}</b></div><div><small>Target/Hr</small><b>${fmt(wh > 0 ? Math.round(day / wh) : 0)}</b></div>
+                    <div><small>MP</small><b>${mp}</b></div><div><small>SMV</small><b>${esc(lines.map(l => l.smv).join('/'))}</b></div><div><small>Forecast</small><b>${fmt(day)}</b></div>
                   </div>
                   ${teamBox(main)}
-                  <div class="box" style="grid-template-columns:1fr auto"><b>${maxWh} HRS</b><b>Mulai ${hhmm(startOf(main))}${b.at != null && b.len ? ` · Break ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</b></div>
+                  <div class="box" style="grid-template-columns:1fr auto"><b>${wh} HRS</b><b>Mulai ${hhmm(startOf(main))}${b.at != null && b.len ? ` · Break ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</b></div>
                 </div>
+              </div>`;
+            };
+            const parts = groupLines.length > 1 ? groupLines : null;
+            const critical = (parts ? parts.map(l => [l]) : [groupLines]).some(ls => {
+              const ms = ls.map(l => calcLineMetrics(l, activeHr));
+              return levelOf(ms.reduce((s, m) => s + m.actual, 0), ms.reduce((s, m) => s + m.presentTarget, 0))[0] === 's0';
+            });
+            return `
+              <article data-line-card="${esc(groupName)}" class="lc glass-card ${critical ? 'crit' : ''}">
+                ${parts ? `<div class="lc-tabs">${parts.map((l, i) => `<button type="button" data-face="${i}">◧ ${esc(l.name)}</button>`).join('')}<span>geser ⇆</span></div>
+                <div class="lc-scroll">${parts.map(l => face([l], l.name)).join('')}</div>` : face(groupLines, groupName)}
               </article>
             `;
           }).join('');
 
           grid.querySelectorAll('[data-line-card]').forEach(card => {
             card.addEventListener('click', () => openPerfModal(card.dataset.lineCard));
+            const scroller = card.querySelector('.lc-scroll');
+            if (scroller) {
+              const name = card.dataset.lineCard, tabs = [...card.querySelectorAll('[data-face]')];
+              const mark = () => {
+                const i = Math.round(scroller.scrollLeft / (scroller.clientWidth || 1));
+                cardFace[name] = i;
+                tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(n === i)));
+              };
+              tabs.forEach(t => t.addEventListener('click', (e) => { e.stopPropagation(); scroller.scrollTo({ left: scroller.clientWidth * Number(t.dataset.face), behavior: 'smooth' }); }));
+              // Posisi geser dipertahankan saat dashboard diperbarui oleh sinkron
+              scroller.scrollLeft = scroller.clientWidth * (cardFace[name] || 0);
+              scroller.addEventListener('scroll', mark, { passive: true });
+              mark();
+            }
+            card.querySelectorAll('[data-edit-line]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); openCardEdit(btn.dataset.editLine); }));
           });
         }
 
@@ -2972,6 +3012,42 @@
       }
 
       // ==================== OPERATOR HUB ====================
+      const cardFace = {};
+      // Form "Line Information" dipinjam ke jendela di Main Dashboard, lalu dikembalikan
+      let editHome = null;
+      function openCardEdit(name) {
+        activeLineName = name;
+        isEditingLineInfo = false;
+        renderOperatorHub();
+        if (activeLineName !== name) return showToast(`Anda tidak punya akses untuk mengedit ${name}.`);
+        $('btnToggleEditLineInfo').click();
+        if (!isEditingLineInfo) return;
+        const form = $('lineInfoForm');
+        let box = $('cardEditModal');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'cardEditModal';
+          box.className = 'fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/50';
+          box.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Edit informasi line" class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white"><div class="flex justify-between items-center px-4 pt-3"><b data-title class="text-[#0c2d57]"></b><button type="button" data-close class="px-3 py-1 rounded-full bg-slate-100 text-xs font-extrabold">Tutup</button></div><div data-slot></div></div>';
+          document.body.appendChild(box);
+          box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('[data-close]')) closeCardEdit(); });
+        }
+        box.querySelector('[data-title]').textContent = name;
+        box.hidden = false;
+        box.style.display = '';
+        editHome = document.createComment('lineInfoForm');
+        form.before(editHome);
+        box.querySelector('[data-slot]').appendChild(form);
+      }
+      function closeCardEdit() {
+        if (!editHome) return;
+        editHome.replaceWith($('lineInfoForm'));
+        editHome = null;
+        $('cardEditModal').style.display = 'none';
+        isEditingLineInfo = false;
+        renderOperatorHub();
+      }
+
       function renderOperatorHub() {
         $('navLoginLabel').textContent = currentUser ? 'Input' : 'Login';
         const loginPanel = $('loginPanel');
@@ -4320,6 +4396,10 @@
         renderAll();
         showToast(`${line.name} information saved.`);
       });
+
+      const closeIfDone = () => setTimeout(() => { if (editHome && !isEditingLineInfo) closeCardEdit(); });
+      $('lineInfoForm')?.addEventListener('submit', closeIfDone);
+      $('btnToggleEditLineInfo')?.addEventListener('click', closeIfDone);
 
       // Two-step Reset Confirmation
       $('opLossReason').addEventListener('change', (e) => {
