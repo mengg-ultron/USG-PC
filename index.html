@@ -3038,10 +3038,22 @@
         editHome = document.createComment('lineInfoForm');
         form.before(editHome);
         box.querySelector('[data-slot]').appendChild(form);
+        let extra = box.querySelector('[data-extra-slot]');
+        if (!extra) { extra = document.createElement('div'); extra.dataset.extraSlot = ''; extra.className = 'px-4 pb-4'; box.querySelector('[data-slot]').after(extra); }
+        const line = getActiveRecord().lines.find(l => l.name === name);
+        editExtra(line, extra, true);
+        // Satu tombol Simpan di bawah untuk informasi line dan nama tim sekaligus
+        const teamForm = extra.firstElementChild;
+        teamForm.querySelector('button').remove();
+        teamForm.insertAdjacentHTML('afterbegin', '<b class="col-span-full text-xs font-black uppercase tracking-wider text-slate-700">Tim, foto & jam</b>');
+        teamForm.insertAdjacentHTML('beforeend', '<button type="button" data-save-all class="col-span-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold uppercase">Simpan semua</button>');
+        teamForm.querySelector('[data-save-all]').addEventListener('click', () => form.requestSubmit());
+        $('btnSaveLineInfo').classList.add('hidden');
       }
       function closeCardEdit() {
         if (!editHome) return;
         editHome.replaceWith($('lineInfoForm'));
+        $('cardEditModal').querySelector('[data-extra-slot]').innerHTML = '';
         editHome = null;
         $('cardEditModal').style.display = 'none';
         isEditingLineInfo = false;
@@ -3729,7 +3741,7 @@
         drawLineTrend(chartEl, line, activeHr);
       }
 
-      function editExtra(line, box) {
+      function editExtra(line, box, inCard) {
         const t = teamOf(line);
         const full = canManage(); // tipe line dan jumlah mesin hanya IE dan Line Leader
         const f = (label, name, val, type = 'text', more = '') => `<label class="text-[10px] font-bold text-slate-500">${label}<input name="${name}" type="${type}" value="${esc(val ?? '')}" ${more} class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm"></label>`;
@@ -3737,7 +3749,7 @@
           <label class="col-span-full text-[10px] font-bold text-slate-500">Foto produk<input name="photo" type="file" accept="image/*" class="block text-xs"></label>
           ${Object.entries(TEAM).map(([k, n]) => f(n, k, t[k], 'text', 'maxlength="80"')).join('')}
           ${full ? `<label class="text-[10px] font-bold text-slate-500">Tipe line<select name="type" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm">${['Reguler', 'SPS'].map(v => `<option ${typeOf(line) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
-          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Mulai istirahat', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin, 'number', 'min="0" max="120"')}${full ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
+          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Mulai istirahat', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin, 'number', 'min="0" max="120"')}${full && !inCard ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
           <button class="col-span-full py-2 rounded-xl bg-[#0c2d57] text-white text-sm font-extrabold">Simpan</button></form>`;
         box.firstElementChild.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -3754,8 +3766,8 @@
           const cur = getActiveRecord().lines.find(l => l.name === line.name) || line;
           cur.photo = line.photo || cur.photo;
           cur.team = Object.fromEntries(Object.keys(TEAM).map(k => [k, String(d.get(k)).trim()]));
-          ['startTime', 'breakStart', 'breakMin', ...(full ? ['mc', 'type'] : [])].forEach(k => cur[k] = d.get(k));
-          persistState(); renderAll(); openPerfModal(cur.name);
+          ['startTime', 'breakStart', 'breakMin', ...(full ? ['mc', 'type'] : [])].filter(k => d.has(k)).forEach(k => cur[k] = d.get(k));
+          persistState(); renderAll(); if (!inCard) openPerfModal(cur.name);
         });
       }
 
@@ -4398,7 +4410,11 @@
       });
 
       const closeIfDone = () => setTimeout(() => { if (editHome && !isEditingLineInfo) closeCardEdit(); });
-      $('lineInfoForm')?.addEventListener('submit', closeIfDone);
+      $('lineInfoForm')?.addEventListener('submit', () => {
+        // Jalan setelah info line tersimpan (handler di atas), lalu simpan nama tim
+        if (editHome && !isEditingLineInfo) $('cardEditModal').querySelector('[data-extra-slot] form')?.requestSubmit();
+        closeIfDone();
+      });
       $('btnToggleEditLineInfo')?.addEventListener('click', closeIfDone);
 
       // Two-step Reset Confirmation
