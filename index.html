@@ -430,7 +430,7 @@
             <div id="sessionAvatar" class="w-10 h-10 rounded-full bg-[#0c2d57] text-white font-black text-sm flex items-center justify-center">IE</div>
             <div>
               <div class="flex items-center gap-2">
-                <span id="sessionUserName" class="text-sm font-black text-slate-800">Admin IE</span>
+                <span id="sessionUserName" class="text-sm font-black text-slate-800">IE</span>
                 <span id="sessionRoleBadge" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-extrabold">ADMIN IE</span>
               </div>
               <div id="sessionLineText" class="text-[11px] font-semibold text-slate-500">Full Access</div>
@@ -607,7 +607,7 @@
         <input id="newAccName" type="text" placeholder="Full Name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold" required />
         <select id="newAccRole" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-[#0c2d57] bg-white">
           <option value="operator">Line Leader</option>
-          <option value="admin">Admin IE</option>
+          <option value="admin">IE</option>
         </select>
         <div id="accFormError" class="col-span-2 text-[11px] font-bold text-rose-600 min-h-[14px]"></div>
         <button type="submit" class="col-span-2 py-2.5 rounded-xl bg-[#0c2d57] hover:bg-sky-900 text-white text-xs font-extrabold uppercase transition">Add Account</button>
@@ -1014,7 +1014,9 @@
       const EMAIL_DOMAIN = '@usgcongol.example.com';
       try { localStorage.removeItem('pcc_cloud_v1'); } catch (_) {} // cache lama berisi PIN
       // Urutan ini juga urutan pilihan di Manage Accounts
-      const ROLE = { operator: 'Line Leader', ie: 'IE', spv: 'SPV Line', senior_ie: 'Senior IE', chief_spv: 'Chief SPV', mechanic: 'Mechanic', qc: 'QC', admin: 'Admin IE' };
+      const ROLE = { operator: 'Line Leader', spv: 'SPV Line', chief_spv: 'Chief SPV', mechanic: 'Mechanic', qc: 'QC', admin: 'IE' };
+      // Peran lama 'ie' / 'senior_ie' diperlakukan sama dengan IE (nilai database: admin)
+      const roleKey = (r) => (r === 'ie' || r === 'senior_ie' ? 'admin' : r);
       const VIEW_ONLY = [];
       // Hanya Admin IE, IE dan Senior IE yang boleh input/menambah line
       function isLineAdmin() { return ['admin', 'ie', 'senior_ie'].includes(currentUser?.role); }
@@ -1218,7 +1220,7 @@
           const q = root.querySelector('[data-search]').value.toLowerCase();
           root.querySelector('[data-list]').innerHTML = users.filter(u => `${u.name} ${u.username} ${u.line || ''}`.toLowerCase().includes(q)).map(u => `
             <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl border border-slate-200">
-              <div class="min-w-0"><div class="text-sm font-black text-[#0c2d57] truncate">${esc(u.name)}</div><div class="text-[11px] font-bold text-slate-400">${esc(u.username)} · ${ROLE[u.role]}${u.line ? ' · ' + esc(u.line) : ''}</div></div>
+              <div class="min-w-0"><div class="text-sm font-black text-[#0c2d57] truncate">${esc(u.name)}</div><div class="text-[11px] font-bold text-slate-400">${esc(u.username)} · ${ROLE[roleKey(u.role)]}${u.line ? ' · ' + esc(u.line) : ''}</div></div>
               <div class="flex gap-1.5 shrink-0"><button type="button" data-edit="${esc(u.username)}" class="px-3 py-1.5 rounded-full bg-slate-100 text-xs font-extrabold">Ubah</button><button type="button" data-del="${esc(u.username)}" class="px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-extrabold">Hapus</button></div>
             </div>`).join('');
         };
@@ -1228,7 +1230,7 @@
           if (e.target.closest('[data-x]')) return root.remove();
           const edit = users.find(u => u.username === e.target.closest('[data-edit]')?.dataset.edit);
           if (edit) {
-            f.username.value = edit.username; f.fullname.value = edit.name; f.role.value = edit.role; f.line.value = edit.line || ''; f.pin.value = '';
+            f.username.value = edit.username; f.fullname.value = edit.name; f.role.value = roleKey(edit.role); f.line.value = edit.line || ''; f.pin.value = '';
             say('Kosongkan PIN jika tidak ingin menggantinya.');
           }
           const del = e.target.closest('[data-del]')?.dataset.del;
@@ -1248,6 +1250,132 @@
           button.disabled = false;
         });
         load();
+      }
+
+      // ==================== IE DELAY TRACKER ====================
+      const DELAY_CATEGORIES = ['Mesin rusak', 'Tunggu material', 'Ganti style', 'Absen / MP kurang', 'Masalah kualitas', 'Lainnya'];
+      function openDelayTracker() {
+        if (!sb || !currentUser) return showToast('Login dulu untuk membuka IE Delay.');
+        const box = 'class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold w-full bg-white"';
+        const opt = (list, first) => (first ? `<option value="">${first}</option>` : '') + list.map(v => `<option>${esc(v)}</option>`).join('');
+        const lineNames = [...new Set(Object.values(recordsByDate).flatMap(r => r.lines.map(l => l.name)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+        const all = ['admin', 'ie', 'senior_ie', 'chief_spv', 'mechanic', 'qc'].includes(currentUser.role);
+        const inputLines = lineNames.filter(n => all || canEdit(n));
+        const today = getTodayKey(), weekAgo = shiftDateKey(today, -6);
+        document.body.insertAdjacentHTML('beforeend', `
+          <div id="delayView" class="fixed inset-0 z-[105] overflow-y-auto p-3" style="position:fixed;inset:0;z-index:105;background:#eef2f8">
+            <div class="max-w-3xl mx-auto flex flex-col gap-3">
+              <div class="flex justify-between items-center"><h3 class="text-xl font-black text-[#0c2d57]">IE Delay Tracker</h3><button type="button" data-close class="px-4 py-2 rounded-full bg-white text-xs font-extrabold">✕ Tutup</button></div>
+              <form class="glass-card rounded-2xl p-4 grid grid-cols-2 gap-2">
+                <input type="hidden" name="id" />
+                <input type="date" name="date" value="${today}" max="${today}" required ${box} />
+                <input type="time" name="time" value="${new Date().toTimeString().slice(0, 5)}" required ${box} />
+                <select name="line" required ${box}>${opt(inputLines, 'Pilih line')}</select>
+                <input name="style" placeholder="Style" ${box} />
+                <input name="process" placeholder="Proses" required ${box} />
+                <select name="category" required ${box}>${opt(DELAY_CATEGORIES)}</select>
+                <input type="number" name="minutes" min="1" max="900" placeholder="Durasi (menit)" required ${box} />
+                <input name="description" placeholder="Keterangan" ${box} />
+                <button data-save class="col-span-2 py-2.5 rounded-xl bg-[#0c2d57] text-white font-extrabold text-sm">Catat Delay</button>
+              </form>
+              <p role="status" class="text-xs font-bold text-rose-600"></p>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <input type="date" data-from value="${weekAgo}" aria-label="Dari tanggal" ${box} />
+                <input type="date" data-to value="${today}" aria-label="Sampai tanggal" ${box} />
+                <select data-line ${box}>${opt(lineNames, 'Semua line')}</select>
+                <select data-cat ${box}>${opt(DELAY_CATEGORIES, 'Semua kategori')}</select>
+              </div>
+              <div data-summary class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+              <div class="flex gap-2"><button type="button" data-csv class="px-4 py-2 rounded-full bg-white text-xs font-extrabold">Export CSV</button><button type="button" data-pdf class="px-4 py-2 rounded-full bg-white text-xs font-extrabold">Export PDF</button></div>
+              <div data-list class="flex flex-col gap-2"></div>
+            </div>
+          </div>`);
+        const root = $('delayView'), form = root.querySelector('form'), f = form.elements;
+        const say = (t) => { root.querySelector('[role="status"]').textContent = t; };
+        const q = (sel) => root.querySelector(sel);
+        const canChange = (r) => ['admin', 'ie', 'senior_ie'].includes(currentUser.role) || r.user_id === myId;
+        let rows = [], shown = [], myId = null;
+        const top = (key, weight) => {
+          const sum = {};
+          shown.forEach(r => { sum[r[key]] = (sum[r[key]] || 0) + weight(r); });
+          const best = Object.entries(sum).sort((a, b) => b[1] - a[1])[0];
+          return best ? best[0] : '-';
+        };
+        const draw = () => {
+          shown = rows.filter(r => (!q('[data-line]').value || r.line === q('[data-line]').value) && (!q('[data-cat]').value || r.category === q('[data-cat]').value));
+          q('[data-summary]').innerHTML = [['Total menit', fmt(shown.reduce((n, r) => n + r.minutes, 0))], ['Frekuensi', shown.length],
+            ['Delay tersering', top('category', () => 1)], ['Line delay tertinggi', top('line', r => r.minutes)]]
+            .map(([t, v]) => `<div class="glass-card rounded-2xl p-3"><div class="text-[10px] font-extrabold uppercase text-slate-400">${t}</div><div class="text-lg font-black text-[#0c2d57]">${esc(v)}</div></div>`).join('');
+          q('[data-list]').innerHTML = shown.map(r => `
+            <div class="glass-card rounded-2xl p-3 flex justify-between gap-3">
+              <div class="min-w-0"><div class="text-sm font-black text-[#0c2d57]">${esc(r.line)} · ${esc(r.process)} · ${r.minutes} menit</div>
+                <div class="text-[11px] font-bold text-slate-500">${r.work_date} ${r.at_time.slice(0, 5)} · ${esc(r.category)} · ${esc(r.recorded_by || '-')}${r.description ? ' · ' + esc(r.description) : ''}</div></div>
+              ${canChange(r) ? `<div class="flex gap-1.5 shrink-0 self-start"><button type="button" data-edit="${r.id}" class="px-3 py-1.5 rounded-full bg-slate-100 text-xs font-extrabold">Ubah</button><button type="button" data-del="${r.id}" class="px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-extrabold">Hapus</button></div>` : ''}
+            </div>`).join('') || '<div class="text-sm font-bold text-slate-400 text-center py-6">Belum ada delay pada filter ini.</div>';
+        };
+        const load = async () => {
+          myId = (await sb.auth.getSession()).data.session?.user.id;
+          const res = await sb.from('pcc_delays').select('*').eq('deleted', false).gte('work_date', q('[data-from]').value).lte('work_date', q('[data-to]').value)
+            .order('work_date', { ascending: false }).order('at_time', { ascending: false }).range(0, 999);
+          if (res.error) return say('Gagal memuat. Pastikan delay.sql sudah dijalankan dan internet tersambung.');
+          rows = res.data;
+          draw();
+        };
+        const reset = () => { form.reset(); f.id.value = ''; q('[data-save]').textContent = 'Catat Delay'; };
+        ['[data-from]', '[data-to]'].forEach(x => q(x).addEventListener('change', load));
+        ['[data-line]', '[data-cat]'].forEach(x => q(x).addEventListener('change', draw));
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          q('[data-save]').disabled = true;
+          const row = { work_date: f.date.value, at_time: f.time.value, line: f.line.value, style: f.style.value.trim(), process: f.process.value.trim(),
+            category: f.category.value, minutes: Math.round(Number(f.minutes.value)), description: f.description.value.trim(), updated_at: new Date().toISOString() };
+          const res = f.id.value
+            ? await sb.from('pcc_delays').update(row).eq('id', f.id.value).select()
+            : await sb.from('pcc_delays').insert({ ...row, recorded_by: currentUser.name }).select();
+          q('[data-save]').disabled = false;
+          if (res.error || !res.data.length) return say('Tidak tersimpan. Cek koneksi atau hak akses line ini.');
+          reset(); say('Delay tersimpan.'); load();
+        });
+        const table = () => [['Tanggal', 'Jam', 'Line', 'Style', 'Proses', 'Kategori', 'Menit', 'Keterangan', 'Dicatat oleh'],
+          ...shown.map(r => [r.work_date, r.at_time.slice(0, 5), r.line, r.style || '', r.process, r.category, r.minutes, r.description || '', r.recorded_by || ''])];
+        root.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-close]')) return root.remove();
+          const edit = rows.find(r => r.id === e.target.closest('[data-edit]')?.dataset.edit);
+          if (edit) {
+            f.id.value = edit.id; f.date.value = edit.work_date; f.time.value = edit.at_time.slice(0, 5);
+            if (![...f.line.options].some(o => o.value === edit.line)) f.line.add(new Option(edit.line));
+            f.line.value = edit.line; f.style.value = edit.style || ''; f.process.value = edit.process; f.category.value = edit.category;
+            f.minutes.value = edit.minutes; f.description.value = edit.description || '';
+            q('[data-save]').textContent = 'Simpan Perubahan';
+            root.scrollTop = 0;
+          }
+          const del = e.target.closest('[data-del]')?.dataset.del;
+          if (del && confirm('Hapus catatan delay ini?')) {
+            const res = await sb.from('pcc_delays').update({ deleted: true, updated_at: new Date().toISOString() }).eq('id', del).select();
+            if (res.error || !res.data.length) say('Tidak bisa menghapus.'); else load();
+          }
+          if (e.target.closest('[data-csv]')) {
+            // Awalan ' mencegah teks dibaca sebagai rumus oleh Excel
+            const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob(['\ufeff' + table().map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+            a.download = `delay-${q('[data-from]').value}-${q('[data-to]').value}.csv`;
+            a.click();
+          }
+          if (e.target.closest('[data-pdf]')) {
+            if (!window.jspdf) return say('Perlu internet untuk membuat PDF.');
+            const doc = new window.jspdf.jsPDF({ orientation: 'landscape' });
+            doc.text(`IE Delay ${q('[data-from]').value} s.d. ${q('[data-to]').value}`, 14, 14);
+            const [head, ...body] = table();
+            doc.autoTable({ head: [head], body, startY: 20, styles: { fontSize: 8 } });
+            doc.save(`delay-${q('[data-from]').value}-${q('[data-to]').value}.pdf`);
+          }
+        });
+        load();
+      }
+      if (CLOUD) {
+        $('dashBar').lastElementChild.insertAdjacentHTML('beforebegin', '<button type="button" id="btnDelay" class="px-4 py-2 rounded-full bg-[#AD570D] text-white text-xs font-extrabold">IE Delay</button>');
+        $('btnDelay').addEventListener('click', openDelayTracker);
       }
 
       function showCloudLogin() {
@@ -2478,7 +2606,7 @@
           grid.innerHTML = `
             <div class="col-span-full glass-card rounded-2xl p-8 text-center flex flex-col items-center gap-2">
               <div class="text-sm font-black text-[#0c2d57] uppercase">No Production Lines Configured for ${esc(formatDateReadable(activeDate))}</div>
-              <p class="text-xs font-semibold text-slate-500 max-w-md">Switch to <strong>Line Leader / Admin Input</strong> to sign in as Admin IE and create accounts or set up lines.</p>
+              <p class="text-xs font-semibold text-slate-500 max-w-md">Switch to <strong>Line Leader / Admin Input</strong> to sign in as IE and create accounts or set up lines.</p>
             </div>
           `;
         } else {
@@ -2803,7 +2931,7 @@
         }
         $('sessionAvatar').textContent = { admin: 'IE', ie: 'IE', spv: 'SP', senior_ie: 'SI', chief_spv: 'CS', mechanic: 'MC', qc: 'QC' }[currentUser.role] || 'LL';
         $('sessionUserName').textContent = currentUser.name;
-        $('sessionRoleBadge').textContent = (ROLE[currentUser.role] || 'Line Leader').toUpperCase();
+        $('sessionRoleBadge').textContent = (ROLE[roleKey(currentUser.role)] || 'Line Leader').toUpperCase();
         $('sessionLineText').textContent = isAdmin
           ? `Full Access · Date ${formatDateReadable(activeDate)}`
           : `Assigned: ${currentUser.assignedLine || 'Not assigned yet'} · Date ${formatDateReadable(activeDate)}`;
@@ -2831,7 +2959,7 @@
             ? myLines.map(l => `
                 <button type="button" data-select-line="${esc(l.name)}" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition ${l.name === activeLineName ? 'bg-[#0c2d57] text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-sky-50'}">${esc(l.name)}</button>
               `).join('')
-            : `<span class="text-xs font-semibold text-slate-400">No lines created yet. IE atau Admin IE yang menambahkan line.</span>`;
+            : `<span class="text-xs font-semibold text-slate-400">No lines created yet. IE yang menambahkan line.</span>`;
           pills.querySelectorAll('[data-select-line]').forEach(b => {
             b.addEventListener('click', () => {
               activeLineName = b.dataset.selectLine;
@@ -3079,7 +3207,7 @@
               <div class="min-w-0">
                 <div class="font-extrabold text-slate-800">${esc(a.name)} <span class="text-slate-400">(${esc(a.username)})</span></div>
                 <div class="text-[10px] font-bold text-slate-500 uppercase">
-                  ${isLineLeader ? 'Line Leader' : 'Admin IE'} &middot; PIN: <span class="font-mono text-slate-700">${esc(a.pin)}</span>
+                  ${isLineLeader ? 'Line Leader' : 'IE'} &middot; PIN: <span class="font-mono text-slate-700">${esc(a.pin)}</span>
                 </div>
               </div>
               <div class="flex items-center gap-1.5">
@@ -3223,7 +3351,7 @@
       }
 
       function openFirstLoginSetupModal() {
-        if (CLOUD && !isLineAdmin()) return showToast('Input line hanya untuk IE dan Admin IE.');
+        if (CLOUD && !isLineAdmin()) return showToast('Input line hanya untuk IE.');
         renderOldLines();
         if ($('setupLineInput')) $('setupLineInput').value = '';
         if ($('setupLeader')) $('setupLeader').value = '';
@@ -3254,18 +3382,27 @@
       // ==================== PERFORMANCE MODAL ====================
       const MANAGERS = ['admin', 'operator', 'ie', 'senior_ie'];
       const canManage = () => !!currentUser && MANAGERS.includes(currentUser.role);
-      const TEAM = { ie: 'IE', spv: 'SPV', sie: 'Senior IE', chief: 'Chief SPV', mech: 'Mechanic', qc: 'QC' };
+      const TEAM = { ie: 'IE', spv: 'SPV', chief: 'Chief SPV', mech: 'Mechanic', qc: 'QC' };
+      // SPV dan Chief SPV hanya boleh membuka "Edit foto, tim & jam"
+      const canEditExtra = () => canManage() || ['spv', 'chief_spv'].includes(currentUser?.role);
+      // Nama "IE" dan "Senior IE" lama digabung dalam satu kolom IE
+      const teamOf = (l) => {
+        const t = { ...(inherit(l, 'team', 'name') || {}) };
+        t.ie = [t.ie, t.sie].filter(v => v && v !== '-').join(' / ');
+        delete t.sie;
+        return t;
+      };
       // Ambil foto/tim dari hari lain jika hari ini belum diisi
       const inherit = (line, key, match) => line[key] || Object.keys(recordsByDate).sort().reverse()
         .flatMap(d => recordsByDate[d].lines || []).find(l => l[key] && l[match] === line[match])?.[key];
       const photoOf = (l, size) => { const p = inherit(l, 'photo', 'style'); return p && p.startsWith('data:image/') ? `<img src="${esc(p)}" alt="Foto style ${esc(l.style || '')}" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:12px">` : `<div style="width:${size}px;height:${size}px;border-radius:12px" class="bg-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-500">Belum ada foto</div>`; };
-      const names = (v) => String(v || '').split(/[\/,]/).map(s => s.trim()).filter(s => s && s !== '-');
+      const names = (v) => String(v || '').split(/[\\\/,&+]|\s+dan\s+/i).map(s => s.trim()).filter(s => s && s !== '-');
       const personLinks = (role, v) => names(v).map(n => `<button type="button" class="who" data-person="${role}" data-name="${esc(n)}">${esc(n)}</button>`).join(' / ') || '<b>-</b>';
-      const teamBox = (l) => { const t = inherit(l, 'team', 'name') || {}; return `<div class="box"><div><small>LL</small>${personLinks('ll', l.leader)}</div>${Object.entries(TEAM).map(([k, n]) => `<div><small>${n}</small>${personLinks(k, t[k])}</div>`).join('')}</div>`; };
+      const teamBox = (l) => { const t = teamOf(l); return `<div class="box"><div><small>LL</small>${personLinks('ll', l.leader)}</div>${Object.entries(TEAM).map(([k, n]) => `<div><small>${n}</small>${personLinks(k, t[k])}</div>`).join('')}</div>`; };
       let person = null, lineType = '';
       // Default: line nomor 11 ke atas = SPS; bisa diubah lewat form "Edit foto, tim & jam"
       const typeOf = (l) => inherit(l, 'type', 'name') || (Number(String(l.name).match(/\d+/)?.[0]) >= 11 ? 'SPS' : 'Reguler');
-      const worksOn = (l) => names(person.role === 'll' ? l.leader : inherit(l, 'team', 'name')?.[person.role])
+      const worksOn = (l) => names(person.role === 'll' ? l.leader : teamOf(l)[person.role])
         .some(n => n.toLowerCase() === person.name.toLowerCase());
       const inView = (l) => (!lineType || typeOf(l) === lineType) && (!person || worksOn(l));
       function viewRecord() {
@@ -3333,7 +3470,7 @@
         const kpi = (t, v, red) => `<div class="rounded-xl border p-2.5 text-center ${red ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-[#0c2d57]'}"><div class="text-[10px] font-bold text-slate-500">${t}</div><div class="text-lg font-black tabular-nums">${v}</div></div>`;
         const b = breakOf(line);
         kpisEl.innerHTML = `<div class="col-span-full flex gap-3 items-center">${photoOf(line, 120)}<div><div class="text-lg font-black text-[#0c2d57]">${esc(line.style || '-')}</div><div class="text-xs font-bold text-slate-500">${hhmm(startOf(line))} mulai${b.at != null && b.len ? ` · istirahat ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</div>
-          ${canManage() && (!CLOUD || canEdit(line.name)) ? '<button type="button" data-edit-extra class="chip mt-2">Edit foto, tim & jam</button>' : ''}</div></div>
+          ${canEditExtra() && (!CLOUD || canEdit(line.name)) ? '<button type="button" data-edit-extra class="chip mt-2">Edit foto, tim & jam</button>' : ''}</div></div>
           <div class="col-span-full">${teamBox(line)}</div><div data-extra class="col-span-full"></div>`
           + kpi('Actual / Target', `${fmt(m.actual)} / ${fmt(m.presentTarget)}`) + kpi('Forecast', fmt(goal)) + kpi('Variance', fmt(m.variance), m.variance < 0)
           + kpi('Efficiency', formatEff(m.eff)) + kpi('Actual / Plan', `${goal ? Math.round(m.actual / goal * 100) : 0}%`) + kpi('Productivity', `${productivityText([line])}`);
@@ -3342,13 +3479,14 @@
       }
 
       function editExtra(line, box) {
-        const t = inherit(line, 'team', 'name') || {};
+        const t = teamOf(line);
+        const full = canManage(); // tipe line dan jumlah mesin hanya IE dan Line Leader
         const f = (label, name, val, type = 'text', more = '') => `<label class="text-[10px] font-bold text-slate-500">${label}<input name="${name}" type="${type}" value="${esc(val ?? '')}" ${more} class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm"></label>`;
         box.innerHTML = `<form class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl border border-slate-200">
           <label class="col-span-full text-[10px] font-bold text-slate-500">Foto produk<input name="photo" type="file" accept="image/*" class="block text-xs"></label>
-          ${Object.entries(TEAM).map(([k, n]) => f(n, k, t[k], 'text', 'maxlength="40"')).join('')}
-          <label class="text-[10px] font-bold text-slate-500">Tipe line<select name="type" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm">${['Reguler', 'SPS'].map(v => `<option ${typeOf(line) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Mulai istirahat', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin, 'number', 'min="0" max="120"')}${f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"')}
+          ${Object.entries(TEAM).map(([k, n]) => f(n, k, t[k], 'text', 'maxlength="80"')).join('')}
+          ${full ? `<label class="text-[10px] font-bold text-slate-500">Tipe line<select name="type" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm">${['Reguler', 'SPS'].map(v => `<option ${typeOf(line) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
+          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Mulai istirahat', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin, 'number', 'min="0" max="120"')}${full ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
           <button class="col-span-full py-2 rounded-xl bg-[#0c2d57] text-white text-sm font-extrabold">Simpan</button></form>`;
         box.firstElementChild.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -3365,7 +3503,7 @@
           const cur = getActiveRecord().lines.find(l => l.name === line.name) || line;
           cur.photo = line.photo || cur.photo;
           cur.team = Object.fromEntries(Object.keys(TEAM).map(k => [k, String(d.get(k)).trim()]));
-          ['startTime', 'breakStart', 'breakMin', 'mc', 'type'].forEach(k => cur[k] = d.get(k));
+          ['startTime', 'breakStart', 'breakMin', ...(full ? ['mc', 'type'] : [])].forEach(k => cur[k] = d.get(k));
           persistState(); renderAll(); openPerfModal(cur.name);
         });
       }
@@ -4159,7 +4297,7 @@
         persistState();
         e.target.reset();
         renderAccountsModalList();
-        showToast(`Account ${username} (${role === 'admin' ? 'Admin IE' : 'Line Leader'}) created.`);
+        showToast(`Account ${username} (${role === 'admin' ? 'IE' : 'Line Leader'}) created.`);
       });
 
       // First-Login Setup Modal
