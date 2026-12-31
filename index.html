@@ -86,45 +86,37 @@
 </style>
 <style>
   html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
-  /* Intro: label baju dijahit, lalu layar terbuka seperti resleting */
-  #splash{position:fixed;inset:0;z-index:200;overflow:hidden;cursor:pointer;animation:spGone 0s linear 4.3s forwards}
-  .sp-half{position:absolute;top:0;bottom:0;width:50.5%;background:radial-gradient(circle at 50% 45%,rgba(96,165,250,.28),transparent 60%),repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 2px,transparent 2px 6px),#0c2d57;background-size:100vw 100vh,auto;animation:spOpenL .85s cubic-bezier(.7,0,.25,1) 3.3s forwards}
-  .sp-l{left:0;background-position:left top}.sp-r{right:0;background-position:right top;animation-name:spOpenR}
-  .sp-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px;animation:spFade .35s ease 3s forwards}
-  .sp-label{position:relative;width:min(92vw,560px);padding:34px 26px 30px;border-radius:26px;background:#fffdf7;text-align:center;box-shadow:0 30px 70px -20px rgba(0,0,0,.6);transform-origin:50% -40px;animation:spDrop 1s cubic-bezier(.2,.9,.25,1.15) both}
-  .sp-stitch{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  .sp-stitch rect{width:calc(100% - 20px);height:calc(100% - 20px);fill:none}
-  .sp-thread{stroke:#d69e0b;stroke-width:3;stroke-dasharray:10 8;stroke-linecap:round}
-  .sp-stitch mask rect{stroke:#fff;stroke-width:8;stroke-dasharray:100;stroke-dashoffset:100;animation:spSew 1.7s ease-in-out .5s forwards}
-  #spLogo{display:block;width:min(100%,360px);height:auto;margin:0 auto 16px;animation:spWipe .9s ease .8s both}
-  .sp-name{font-weight:900;color:#0c2d57;font-size:clamp(16px,4.6vw,28px);letter-spacing:.03em;animation:spUp .6s ease 1.4s both}
-  .sp-unit{display:flex;justify-content:center;gap:.45em;margin-top:6px;font-weight:900;color:#b7791f;font-size:clamp(15px,4vw,24px)}
-  .sp-unit i{font-style:normal;animation:spUp .45s ease both}
-  .sp-unit i:nth-child(1){animation-delay:1.7s}.sp-unit i:nth-child(2){animation-delay:1.78s}.sp-unit i:nth-child(3){animation-delay:1.86s}.sp-unit i:nth-child(4){animation-delay:1.94s}.sp-unit i:nth-child(5){animation-delay:2.02s}.sp-unit i:nth-child(6){animation-delay:2.1s}
-  .sp-sub{margin-top:12px;font-size:12px;font-weight:700;color:#64748b;animation:spUp .6s ease 2.2s both}
-  .sp-meter{width:min(70vw,280px);height:6px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden}
-  .sp-meter b{display:block;height:100%;background:linear-gradient(90deg,#d69e0b,#fde68a);transform-origin:left;animation:spFill 2.6s ease-in-out .3s both}
-  .sp-zip{position:absolute;left:50%;top:0;bottom:0;width:0;opacity:0;animation:spZipShow .1s linear 2.85s forwards,spFade .25s ease 3.35s forwards}
-  .sp-zip::before{content:"";position:absolute;left:-7px;width:14px;top:0;bottom:0;background:repeating-linear-gradient(#fde68a 0 6px,transparent 6px 11px);clip-path:inset(0 0 100% 0);animation:spZipLine .5s ease-in 2.85s forwards}
-  .sp-zip span{position:absolute;left:-13px;top:0;width:26px;height:44px;border-radius:8px 8px 14px 14px;background:linear-gradient(#fde68a,#b7791f);box-shadow:0 6px 14px rgba(0,0,0,.45);animation:spPull .5s ease-in 2.85s forwards}
-  .sp-zip span::after{content:"";position:absolute;left:8px;top:30px;width:6px;height:28px;border:2px solid #fde68a;border-radius:6px}
-  .sp-skip{position:absolute;bottom:18px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;color:rgba(255,255,255,.6);animation:spFade .3s ease 2.9s forwards}
-  @keyframes spDrop{from{opacity:0;transform:translateY(-70vh) rotate(-9deg)}60%{opacity:1;transform:translateY(0) rotate(4deg)}80%{transform:rotate(-2deg)}to{opacity:1;transform:none}}
-  @keyframes spSew{to{stroke-dashoffset:0}}
-  @keyframes spWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-  @keyframes spUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-  @keyframes spFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-  @keyframes spZipShow{to{opacity:1}}
-  @keyframes spZipLine{to{clip-path:inset(0)}}
-  @keyframes spPull{to{top:calc(100% - 44px)}}
+  /* Intro: latar terang warna logo Busana, kilau emas di logo, lalu tirai terangkat. Sekali per pembukaan */
+  #splash{position:fixed;inset:0;z-index:200;overflow:hidden;cursor:pointer}
+  .sp-sheet{position:absolute;left:0;right:0;top:0;height:100%;border-radius:0 0 50% 50% / 0 0 0 0;animation:spLift 1s cubic-bezier(.76,0,.24,1) 2.9s forwards}
+  .sp-navy{background:linear-gradient(135deg,#0c2d57,#1d5a9e);animation-delay:3.08s}
+  .sp-gold{background:linear-gradient(135deg,#f7cd58,#d69e0b);animation-delay:2.99s}
+  .sp-main{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#fbfaf6;overflow:hidden}
+  .sp-main i.sp-glow{position:absolute;width:75vmax;height:75vmax;border-radius:50%;filter:blur(10px);animation:spDrift 3.6s ease-in-out both}
+  .sp-glow.g1{left:-35vmax;top:-40vmax;background:radial-gradient(closest-side,rgba(29,90,158,.45),transparent)}
+  .sp-glow.g2{right:-35vmax;top:-38vmax;background:radial-gradient(closest-side,rgba(45,190,190,.32),transparent)}
+  .sp-glow.g3{left:-32vmax;bottom:-40vmax;background:radial-gradient(closest-side,rgba(240,185,40,.55),transparent)}
+  .sp-glow.g4{right:-35vmax;bottom:-40vmax;background:radial-gradient(closest-side,rgba(12,45,87,.38),transparent)}
+  .sp-body{position:relative;display:flex;flex-direction:column;align-items:center}
+  .sp-logo{position:relative;width:min(78vw,420px);animation:spFocus 1.1s cubic-bezier(.2,.7,.2,1) .15s both}
+  #spLogo{display:block;width:100%;height:auto}
+  .sp-shine{position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.95) 50%,transparent 60%) no-repeat;background-size:250% 100%;background-position:150% 0;-webkit-mask-size:100% 100%;mask-size:100% 100%;animation:spShine 1.1s ease-in-out 1.15s forwards}
+  .sp-line{width:min(70vw,360px);height:2px;margin:22px 0 18px;background:linear-gradient(90deg,transparent,#d69e0b,transparent);animation:spGrow .9s ease .8s both}
+  .sp-name{font-weight:900;color:#0c2d57;font-size:clamp(17px,4.8vw,30px);animation:spTrack 1s cubic-bezier(.2,.7,.2,1) 1s both}
+  .sp-unit{margin-top:8px;padding-left:.55em;letter-spacing:.55em;font-weight:900;color:#b7791f;font-size:clamp(14px,3.6vw,21px);animation:spUp .7s ease 1.4s both}
+  .sp-sub{margin-top:14px;font-size:12px;font-weight:700;color:#64748b;animation:spUp .7s ease 1.65s both}
+  @keyframes spFocus{from{opacity:0;filter:blur(14px);transform:scale(.92)}to{opacity:1;filter:blur(0);transform:none}}
+  @keyframes spShine{to{background-position:-50% 0}}
+  @keyframes spGrow{from{opacity:0;transform:scaleX(0)}to{opacity:1;transform:scaleX(1)}}
+  @keyframes spTrack{from{opacity:0;letter-spacing:.22em}to{opacity:1;letter-spacing:.03em}}
+  @keyframes spUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes spDrift{from{transform:scale(.8);opacity:.3}to{transform:scale(1.08);opacity:1}}
+  @keyframes spLift{to{transform:translateY(-108%);border-radius:0 0 50% 50% / 0 0 14% 14%}}
   @keyframes spFade{to{opacity:0;visibility:hidden}}
-  @keyframes spOpenL{to{transform:translateX(-102%) skewX(-8deg)}}
-  @keyframes spOpenR{to{transform:translateX(102%) skewX(8deg)}}
-  @keyframes spGone{to{visibility:hidden;pointer-events:none}}
   @media (prefers-reduced-motion:reduce){
     #splash{animation:spFade .4s ease 1.2s forwards}
     #splash *{animation:none !important}
-    .sp-stitch mask rect{stroke-dashoffset:0}.sp-zip,.sp-skip{display:none}
+    .sp-navy,.sp-gold,.sp-shine{display:none}
   }
 </style>
 <style>
@@ -186,32 +178,39 @@
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash" role="img" aria-label="PT Ungaran Sari Garments Congol">
-    <div class="sp-half sp-l"></div><div class="sp-half sp-r"></div>
-    <div class="sp-center">
-      <div class="sp-label">
-        <svg class="sp-stitch" aria-hidden="true"><defs><mask id="spDraw"><rect x="10" y="10" rx="18" pathLength="100"/></mask></defs><rect class="sp-thread" x="10" y="10" rx="18" mask="url(#spDraw)"/></svg>
-        <img id="spLogo" alt="Busana Apparel Group">
+    <div class="sp-sheet sp-navy"></div>
+    <div class="sp-sheet sp-gold"></div>
+    <div class="sp-sheet sp-main">
+      <i class="sp-glow g1"></i><i class="sp-glow g2"></i><i class="sp-glow g3"></i><i class="sp-glow g4"></i>
+      <div class="sp-body">
+        <div class="sp-logo"><img id="spLogo" alt="Busana Apparel Group"><span class="sp-shine"></span></div>
+        <div class="sp-line"></div>
         <div class="sp-name">PT UNGARAN SARI GARMENTS</div>
-        <div class="sp-unit" aria-hidden="true"><i>C</i><i>O</i><i>N</i><i>G</i><i>O</i><i>L</i></div>
+        <div class="sp-unit">CONGOL</div>
         <div class="sp-sub">Production Monitoring Dashboard</div>
       </div>
-      <div class="sp-meter"><b></b></div>
     </div>
-    <div class="sp-zip"><span></span></div>
-    <div class="sp-skip">Ketuk untuk lewati</div>
   </div>
 
   <div class="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-5 flex flex-col gap-5">
 
     <script>
-      // Logo intro = logo header; klik atau tombol apa saja untuk melewati
+      // Intro hanya saat aplikasi/website pertama dibuka, tidak saat refresh. Ketuk untuk melewati
       (function () {
         const sp = document.getElementById('splash');
+        let seen = false;
+        try { seen = sessionStorage.getItem('usg_intro') === '1'; sessionStorage.setItem('usg_intro', '1'); } catch (_) {}
+        if (seen) return sp.remove();
         const done = () => { sp.remove(); removeEventListener('keydown', done); };
         sp.addEventListener('click', done);
         addEventListener('keydown', done);
-        setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1700 : 4400);
-        document.addEventListener('DOMContentLoaded', () => { const logo = document.getElementById('spLogo'); if (logo) logo.src = document.getElementById('brandLogo').src; });
+        setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1700 : 4200);
+        document.addEventListener('DOMContentLoaded', () => {
+          const src = document.getElementById('brandLogo').src, logo = document.getElementById('spLogo'), shine = sp.querySelector('.sp-shine');
+          if (!logo) return;
+          logo.src = src;
+          shine.style.webkitMaskImage = shine.style.maskImage = `url("${src}")`;
+        });
       })();
     </script>
 
