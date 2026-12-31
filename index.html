@@ -159,10 +159,16 @@
 .lc.s80{--c:#a16207}.lc.s70{--c:#c2410c}.lc.s0{--c:#be123c}
 .lc-h{background:var(--c);color:#fff;padding:12px 14px}
 .lc.crit{animation:crit 3.2s ease-in-out infinite}
-/* Complete: lampu hijau berkilau kedap-kedip */
-.lc.done{animation:done 1.4s ease-in-out infinite}
-@keyframes done{0%,100%{box-shadow:0 0 0 1px rgba(16,185,129,.4),0 0 4px rgba(16,185,129,.25)}50%{box-shadow:0 0 0 6px rgba(52,211,153,.75),0 0 28px 6px rgba(16,185,129,.7)}}
-@media (prefers-reduced-motion:reduce){.lc.done{animation:none;box-shadow:0 0 0 4px #10b981}}
+/* Complete: tampilan keberhasilan (bukan alarm): hijau menyala tenang, kilap melintas, bintang berkelip */
+.lc.done{box-shadow:0 0 0 3px #34d399,0 12px 28px -6px rgba(5,150,105,.55)}
+.lc.done .lc-face.s100 .lc-h{position:relative;overflow:hidden;background:linear-gradient(135deg,#047857,#10b981 55%,#059669)}
+.lc.done .lc-face.s100 .lc-h>*{position:relative;z-index:1}
+.lc.done .lc-face.s100 .lc-h::before{content:"";position:absolute;top:-40%;bottom:-40%;left:0;width:35%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-160%) skewX(-20deg);animation:winShine 3.2s ease-in-out infinite;pointer-events:none}
+.lc.done .lc-face.s100 .lc-h::after{content:"✦  ✧   ✦";white-space:pre;position:absolute;left:40%;top:6px;color:#fde68a;font-size:18px;text-shadow:0 0 8px #fbbf24;animation:winStar 1.8s ease-in-out infinite;pointer-events:none}
+.lc.done .lc-face.s100 .lc-h span.rounded-full::before{content:"🏆 "}
+@keyframes winShine{0%{transform:translateX(-160%) skewX(-20deg)}55%,100%{transform:translateX(420%) skewX(-20deg)}}
+@keyframes winStar{0%,100%{opacity:.15;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+@media (prefers-reduced-motion:reduce){.lc.done .lc-face.s100 .lc-h::before{display:none}.lc.done .lc-face.s100 .lc-h::after{animation:none}}
 @keyframes crit{0%,100%{box-shadow:0 0 0 1px rgba(225,29,72,.35),0 0 4px rgba(225,29,72,.2)}50%{box-shadow:0 0 0 7px rgba(225,29,72,.45),0 0 24px rgba(225,29,72,.55)}}
 @media (prefers-reduced-motion:reduce){.lc.crit{animation:none;box-shadow:0 0 0 4px #e11d48}}
 .box{background:rgba(226,232,240,.55);border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px}
