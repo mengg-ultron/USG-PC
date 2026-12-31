@@ -620,6 +620,7 @@
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mulai Jam Ke-</span><input id="editStartHr" type="text" inputmode="decimal" placeholder="e.g. 1 atau 5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Sampai Jam Ke-</span><input id="editEndHr" type="text" inputmode="decimal" placeholder="e.g. 8 atau 8.5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
               </div>
+              <div id="predBox" class="border-t border-slate-200 pt-2"></div>
               <button id="btnSaveLineInfo" type="submit" class="hidden w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase">Save Changes</button>
             </form>
 
@@ -1619,6 +1620,39 @@
 
       // Acuan produksi: komitmen output; Daily Target dipakai hanya jika komitmen belum diisi
       function goalOf(l) { return Number(l?.commit) || Number(l?.target) || 0; }
+
+      // Prediksi output: rata-rata jam yang sudah diisi, diteruskan ke jam berikutnya s.d. HR 15
+      function forecastOf(line) {
+        const wh = Math.max(0.5, Number(line.wh) || 8);
+        const first = Math.max(1, Math.floor(Number(line.startHr) || 1));
+        const raw = (line.hourlyActuals || []).map(v => Number(v) || 0);
+        const filled = raw.reduce((n, v, i) => v > 0 ? i + 1 : n, 0);
+        if (!filled) return null;
+        const actual = raw.reduce((s, v) => s + v, 0), avg = raw.slice(0, filled).reduce((s, v) => s + v, 0) / filled;
+        let cum = actual, total = actual;
+        const hours = [];
+        for (let i = filled; first + i <= MAX_HR; i++) {
+          const overtime = i >= wh, pcs = avg * (overtime ? 1 : Math.min(1, wh - i));
+          cum += pcs;
+          if (!overtime) total = cum;
+          hours.push({ hr: first + i, pcs: Math.round(pcs), cum: Math.round(cum), overtime });
+        }
+        return { avg, filled, total: Math.round(total), hours };
+      }
+      const forecastText = (lines) => {
+        const list = lines.map(forecastOf);
+        return list.some(Boolean) ? fmt(list.reduce((s, f) => s + (f ? f.total : 0), 0)) : '-';
+      };
+
+      function renderForecast(line) {
+        const el = $('predBox');
+        if (!el) return;
+        const f = forecastOf(line), goal = goalOf(line);
+        if (!f) { el.innerHTML = '<p class="text-[11px] font-bold text-slate-400">Prediksi muncul setelah output jam pertama diisi.</p>'; return; }
+        el.innerHTML = `<div class="flex justify-between items-baseline gap-2"><h5 class="text-[11px] font-black uppercase text-slate-700">Prediksi Actual Output</h5><span class="text-[10px] font-bold text-slate-400">rata-rata ${f.avg.toFixed(1)} pcs/jam dari ${f.filled} jam</span></div>
+          <div class="text-xs font-bold text-slate-500 my-1">Akhir jam kerja: <b class="text-lg ${f.total >= goal ? 'text-emerald-700' : 'text-rose-600'}">${fmt(f.total)}</b> / komitmen ${fmt(goal)}</div>
+          <div class="grid grid-cols-3 gap-1.5">${f.hours.map(x => `<div class="rounded-lg border border-slate-200 px-1.5 py-1 text-center ${x.overtime ? 'opacity-60' : 'bg-slate-50'}"><div class="text-[9px] font-bold text-slate-400">HR ${x.hr}${x.overtime ? ' (lembur)' : ''}</div><div class="text-sm font-black text-[#0c2d57]">±${fmt(x.pcs)}</div><div class="text-[9px] font-bold text-slate-400">total ${fmt(x.cum)}</div></div>`).join('')}</div>`;
+      }
 
       function calcLineMetrics(line, hrOverride) {
         const wh = Math.max(0.5, Number(line.wh) || 8);
@@ -2626,9 +2660,10 @@
         const top = Math.max(tgt, ...rows.map(r => r.v), 1), maxProd = Math.max(...rows.map(r => r.prod), 1);
         const bar = (key, h, color, label, inner = '') => `<div data-s="${key}" style="width:22px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font-size:9px;font-weight:800;white-space:nowrap">${label}</span><div style="position:relative;width:100%;height:${Math.min(1, h) * 85}%;background:${color};border-radius:5px 5px 0 0">${inner}</div></div>`;
         const chips = [['t', 'Target', '#cbd5e1'], ['a', 'Total Production', '#e11d48'], ['p', '% Actual/Plan', '#4f46e5'], ['e', '% Efficiency', '#d97706'], ['q', 'Productivity', '#0891b2']];
+        const pred = new Map((forecastOf(line)?.hours || []).map(x => [x.hr, x.pcs]));
         el.innerHTML = `<div class="flex flex-wrap gap-1.5 mb-3">${chips.map(([k, n, c]) => `<button type="button" class="chip" data-chip="${k}" aria-pressed="true"><span style="color:${c}">■</span> ${n}</button>`).join('')}</div>
           <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
-            ${bar('t', tgt / top, '#d5dde8', Math.round(tgt), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (tgt || 1) * 100)}%;background:${r.v >= Math.round(tgt) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : '')}
+            ${bar('t', tgt / top, '#d5dde8', Math.round(tgt), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (tgt || 1) * 100)}%;background:${r.v >= Math.round(tgt) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ''}
             </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span>${breakTag(r.hr, line)}</div></div>`).join('')}</div></div>`;
         el.querySelectorAll('[data-chip]').forEach(c => c.addEventListener('click', () => {
@@ -3256,6 +3291,7 @@
         }
         if (hourPillsEl) {
           renderHourTimeBar(line, hourPillsEl);
+          renderForecast(line);
           hourPillsEl.innerHTML = Array.from({ length: maxHourSlot }, (_, idx) => {
             const hr = idx + 1;
             const displayHr = startHrOffset + idx;
@@ -3750,7 +3786,7 @@
         kpisEl.innerHTML = `<div class="col-span-full flex gap-3 items-center">${photoOf(line, 120)}<div><div class="text-lg font-black text-[#0c2d57]">${esc(line.style || '-')}</div><div class="text-xs font-bold text-slate-500">${hhmm(startOf(line))} mulai${b.at != null && b.len ? ` · istirahat ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</div>
           ${canEditExtra() && (!CLOUD || canEdit(line.name)) ? '<button type="button" data-edit-extra class="chip mt-2">Edit foto, tim & jam</button>' : ''}</div></div>
           <div class="col-span-full">${teamBox(line)}</div><div data-extra class="col-span-full"></div>`
-          + kpi('Actual / Target', `${fmt(m.actual)} / ${fmt(m.presentTarget)}`) + kpi('Forecast', fmt(goal)) + kpi('Variance', fmt(m.variance), m.variance < 0)
+          + kpi('Actual / Target', `${fmt(m.actual)} / ${fmt(m.presentTarget)}`) + kpi('Forecast', fmt(goal)) + kpi('Prediksi Output', forecastText([line])) + kpi('Variance', fmt(m.variance), m.variance < 0)
           + kpi('Efficiency', formatEff(m.eff)) + kpi('Actual / Plan', `${goal ? Math.round(m.actual / goal * 100) : 0}%`) + kpi('Productivity', `${productivityText([line])}`);
         kpisEl.querySelector('[data-edit-extra]')?.addEventListener('click', () => editExtra(line, kpisEl.querySelector('[data-extra]')));
         drawLineTrend(chartEl, line, activeHr);
@@ -3922,6 +3958,10 @@
                   </div>
                   <div class="flex items-baseline justify-between pt-1">
                     <div class="text-2xl font-black text-slate-800 tabular-nums">${fmt(dmM.actual)} <span class="text-xs font-bold text-slate-400">/ ${fmt(dmM.presentTarget)}</span></div>
+                    <div class="text-right ml-auto mr-4">
+                      <div class="text-[9px] font-bold uppercase text-slate-400">Prediksi</div>
+                      <div class="text-sm font-black text-violet-700 tabular-nums">${forecastText([dm])}</div>
+                    </div>
                     <div class="text-right">
                       <div class="text-[9px] font-bold uppercase text-slate-400">Komitmen</div>
                       <div class="text-sm font-black text-[#0c2d57] tabular-nums">${fmt(goalOf(dm))}</div>
@@ -3950,6 +3990,7 @@
             kpisEl.innerHTML = `
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Total Actual / Tgt</div><div class="text-base sm:text-lg font-black text-slate-800 tabular-nums">${fmt(totalAct)} / ${fmt(totalPresentTgt)}</div></div>
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Komitmen (A+B)</div><div class="text-base sm:text-lg font-black text-[#0c2d57] tabular-nums">${fmt(totalDailyTgt)}</div></div>
+              <div class="rounded-xl bg-violet-50 border border-violet-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Prediksi (A+B)</div><div class="text-base sm:text-lg font-black text-violet-700 tabular-nums">${forecastText(dualMembers)}</div></div>
               <div class="rounded-xl ${isBehindTotal ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'} border p-2.5 text-center"><div class="text-[10px] font-bold uppercase opacity-75">Total Variance</div><div class="text-base sm:text-lg font-black tabular-nums">${isBehindTotal ? fmt(totalVar) : '+' + fmt(totalVar)}</div></div>
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-base sm:text-lg font-black ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
             `;
