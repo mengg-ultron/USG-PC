@@ -181,6 +181,15 @@
 .lc-tabs button[aria-pressed="true"]{background:#0c2d57;border-color:#0c2d57;color:#fff}.lc-tabs span{margin-left:auto;font-size:10px;font-weight:700;color:#64748b}
 .lc-edit{padding:3px 10px;border-radius:99px;border:1px solid rgba(255,255,255,.8);background:rgba(0,0,0,.18);color:#fff;font-size:11px;font-weight:800}
 </style>
+<style>.swait{--c:#64748b}</style>
+<style>
+  #fxLayer{position:fixed;inset:0;pointer-events:none;z-index:120;overflow:hidden}
+  .fx{position:absolute;left:0;top:0;will-change:transform,opacity}
+  .fx-coin{border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7c2,#fbbf24 45%,#d97706);border:2px solid #fde68a;box-shadow:0 0 12px 3px rgba(251,191,36,.65);display:flex;align-items:center;justify-content:center;color:#92400e;font-weight:900}
+  .fx-num{font-weight:900;font-size:22px;padding:2px 12px;border-radius:99px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.25);white-space:nowrap}
+  .fx-spark{width:8px;height:8px;background:#fde047;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+  #btnCoinSound{align-self:flex-end;padding:4px 12px;border-radius:99px;border:1px solid #e2e8f0;background:#fff;font-size:11px;font-weight:800;color:#334155}
+</style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash" role="img" aria-label="PT Ungaran Sari Garments Congol 3">
@@ -1197,7 +1206,9 @@
         });
         applyAssignedLine();
         saveCloudCache();
+        if (!fxSynced) { fxSynced = true; fxSnap = null; }
         if (changed && !/INPUT|SELECT/.test(document.activeElement?.tagName || '')) renderAll();
+        fxCheck();
       }
 
       function syncNow() {
@@ -1260,6 +1271,7 @@
           if (saved?.user_id === userId) profile = saved;
         }
         if (!profile) return false;
+        fxReset();
         loadCloudCache(); // kembalikan input yang belum terkirim
         edits++; // batalkan pengambilan data tamu yang masih berjalan
         currentUser = { username: profile.username, name: profile.name, role: profile.role, line: profile.line, assignedLine: profile.line };
@@ -2826,12 +2838,13 @@
             if (eff < 80) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
 
             // Satu "wajah" kartu; line A/B masing-masing punya wajah sendiri yang bisa digeser
-            const levelOf = (act, tgt) => { const p = tgt > 0 ? Math.round(act / tgt * 100) : 0; return !tgt || p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
+            const levelOf = (act, tgt, day) => { const p = tgt > 0 ? Math.round(act / tgt * 100) : 0; if (!(tgt > 0) && !(day > 0 && act >= day)) return ['swait', day > 0 ? 'Belum Mulai' : 'Belum Ada Forecast']; return !tgt || p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
             const face = (lines, countKey) => {
               let act = 0, tgt = 0, day = 0, mp = 0, prod = 0, avail = 0, wh = 0, hr = 1;
               lines.forEach(l => { const m = calcLineMetrics(l, activeHr); act += m.actual; tgt += m.presentTarget; day += goalOf(l); mp += Number(l.mp) || 0; prod += m.producedMins; avail += m.availableMins; wh = Math.max(wh, m.wh); hr = Math.max(hr, m.hr); });
               const fEff = avail > 0 ? Math.min(150, Math.round(prod / avail * 10000) / 100) : 0;
-              const diff = act - tgt, pct = tgt > 0 ? Math.round(act / tgt * 100) : 0, level = levelOf(act, tgt);
+              // Angka Target now, persen dan Minus/Plus memakai forecast penuh; status tetap mengikuti jam berjalan
+              const diff = act - day, pct = day > 0 ? Math.round(act / day * 100) : 0, level = levelOf(act, tgt, day);
               const main = lines[0], b = breakOf(main);
               const meta = [...new Set(lines.map(l => l.buyer))].concat(lines.map(l => l.style)).filter(v => v && v !== '-').join(' · ');
               const editable = lines.length === 1 && canEditExtra() && (!CLOUD || canEdit(main.name));
@@ -2845,7 +2858,7 @@
                 </div>
                 <div class="p-3 flex flex-col gap-2.5">
                   <div class="flex items-center justify-between gap-2">${photoOf(main, 82)}
-                    <div class="text-center"><div data-count="${esc(countKey)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(act)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(tgt)}<br>${pct}% · HR ${hr}</div></div>
+                    <div class="text-center"><div data-count="${esc(countKey)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(act)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(day)}<br>${pct}% · HR ${hr}</div></div>
                     <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${diff < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl">${fmt(Math.abs(diff))}</div><div class="text-[10px]">pcs</div></div>
                   </div>
                   <div class="h-3 rounded-full bg-slate-200 overflow-hidden"><div class="h-full" style="width:${Math.min(100, pct)}%;background:var(--c)"></div></div>
@@ -4029,17 +4042,157 @@
         modal?.classList.remove('flex');
       }
 
+      // ==================== ANIMASI KOIN ====================
+      // Hanya membaca data: membandingkan output per line sebelum dan sesudah layar digambar
+      let fxSnap = null, fxSynced = false, fxPending = {}, fxAudio = null, fxSound = false;
+      try { fxSound = localStorage.getItem('pcc_coin_sound') === 'on'; } catch (_) {}
+      const fxCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function fxReset() { fxSnap = null; fxSynced = false; fxPending = {}; }
+
+      function fxCheck() {
+        const now = {};
+        (recordsByDate[activeDate]?.lines || []).forEach(l => { now[l.name] = getLineFullDayActual(l); });
+        const prev = fxSnap;
+        fxSnap = { date: activeDate, lines: now };
+        if (!prev || prev.date !== activeDate) { fxPending = {}; return; } // muat awal / ganti tanggal
+        const delta = {};
+        Object.entries(now).forEach(([name, v]) => {
+          const d = v - (prev.lines[name] || 0);
+          if (d) delta[name] = d;
+        });
+        if (!Object.keys(delta).length) return;
+        Object.entries(delta).forEach(([n, d]) => { fxPending[n] = (fxPending[n] || 0) + d; });
+        const total = Object.values(delta).reduce((a, b) => a + b, 0);
+        if (total > 0) fxBeep();
+        const op = $('opActualCount');
+        if (fxVisible(op) && delta[activeLineName]) {
+          if (typeof countTo === 'function') countTo(op, now[activeLineName] - delta[activeLineName]);
+          fxBurst(op, delta[activeLineName], true);
+        }
+        fxFlush();
+      }
+
+      const fxVisible = (el) => !!el && el.getClientRects().length > 0;
+
+      // Animasi dashboard ditunda sampai Main Dashboard terlihat
+      // Benar-benar terlihat di layar, bukan hanya ada di halaman
+      const fxInView = (el) => {
+        if (!fxVisible(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+      };
+
+      function fxFlush() {
+        const names = Object.keys(fxPending);
+        if (!names.length || document.hidden) return;
+        const kpi = $('kpiActual');
+        const cards = [...document.querySelectorAll('[data-line-card]')].filter(fxInView).map(c => ({
+          c, d: names.filter(n => [c.dataset.lineCard, c.dataset.lineCard + 'A', c.dataset.lineCard + 'B'].includes(n)).reduce((a, n) => a + fxPending[n], 0)
+        })).filter(x => x.d).slice(0, 6);
+        const kpiSeen = fxInView(kpi);
+        if (!kpiSeen && !cards.length) return; // disimpan sampai Main Dashboard terlihat
+        const total = Object.values(fxPending).reduce((a, b) => a + b, 0);
+        if (kpiSeen && total) fxBurst(kpi, total, true);
+        cards.forEach((x, i) => fxBurst(x.c, x.d, !kpiSeen && i === 0));
+        fxPending = {};
+      }
+      let fxScroll = 0;
+      addEventListener('scroll', () => { clearTimeout(fxScroll); fxScroll = setTimeout(fxFlush, 150); }, { passive: true, capture: true });
+
+      function fxBurst(target, delta, collect) {
+        const box = target.getBoundingClientRect();
+        if (!collect && (box.bottom < 0 || box.top > innerHeight)) return; // kartu di luar layar dilewati
+        let layer = $('fxLayer');
+        if (!layer) { layer = document.createElement('div'); layer.id = 'fxLayer'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer); }
+        // Angka utama di luar layar: animasi tetap muncul di tepi layar terdekat
+        const clamp = (v, max) => Math.min(Math.max(v, 110), Math.max(110, max - 70));
+        const x = clamp(box.left + Math.min(box.width / 2, 110), innerWidth), y = clamp(box.top + Math.min(box.height / 2, 60), innerHeight);
+        const at = (dx, dy, extra = '') => `translate(${x + dx}px, ${y + dy}px) translate(-50%, -50%) ${extra}`;
+        const spawn = (cls, text, size, frames, opts) => {
+          const el = document.createElement('div');
+          el.className = 'fx ' + cls;
+          el.textContent = text;
+          if (size) { el.style.width = el.style.height = size + 'px'; el.style.fontSize = size * .5 + 'px'; }
+          layer.appendChild(el);
+          el.animate(frames, { fill: 'both', ...opts }).onfinish = () => el.remove();
+          return el;
+        };
+        const up = delta > 0, calm = fxCalm();
+        const num = spawn('fx-num', (up ? '+' : '') + fmt(delta), 0, calm
+          ? [{ transform: at(0, -40), opacity: 1 }, { transform: at(0, -40), opacity: 0 }]
+          : up
+            ? [{ transform: at(0, 0, 'scale(.4)'), opacity: 0 }, { transform: at(0, -28, 'scale(1.25)'), opacity: 1, offset: .2 }, { transform: at(0, -90, 'scale(1)'), opacity: 0 }]
+            : [{ transform: at(0, 0), opacity: 1 }, { transform: at(-8, 8), opacity: 1, offset: .15 }, { transform: at(8, 16), opacity: 1, offset: .3 }, { transform: at(0, 55), opacity: 0 }],
+          { duration: 1400, easing: 'ease-out' });
+        num.style.color = up ? '#047857' : '#e11d48';
+        if (!up || calm) return;
+        spawn('fx-coin', '★', 38, [
+          { transform: at(46, -10, 'scale(0) rotateY(0deg)'), opacity: 0 },
+          { transform: at(46, -30, 'scale(1.25) rotateY(360deg)'), opacity: 1, offset: .4 },
+          { transform: at(46, -46, 'scale(.8) rotateY(720deg)'), opacity: 0 }], { duration: 900 });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          spawn('fx-spark', '', 0, [{ transform: at(0, 0, 'scale(.3)'), opacity: 1 }, { transform: at(Math.cos(a) * 58, Math.sin(a) * 46, 'scale(1.3) rotate(180deg)'), opacity: 0 }], { duration: 700, easing: 'ease-out' });
+        }
+        if (!collect) return;
+        for (let i = 0; i < 7; i++) {
+          const sx = (Math.random() - .5) * 240, sy = 90 + Math.random() * 90;
+          spawn('fx-coin', '', 16, [
+            { transform: at(sx, sy, 'scale(.4)'), opacity: 0 },
+            { transform: at(sx * .7, sy * .2 - 50, 'scale(1.2) rotateY(360deg)'), opacity: 1, offset: .5 },
+            { transform: at(0, 0, 'scale(.5) rotateY(720deg)'), opacity: .2 }], { duration: 750, delay: i * 55, easing: 'cubic-bezier(.45,0,.7,1)' });
+        }
+        setTimeout(() => target.isConnected && target.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(.96)' }, { transform: 'scale(1)' }], { duration: 420 }), 1000);
+      }
+
+      // Suara koin dibuat langsung oleh browser; baru aktif setelah ada sentuhan/klik
+      function fxUnlock() {
+        if (!fxSound) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        fxAudio = fxAudio || new Ctx();
+        if (fxAudio.state === 'suspended') fxAudio.resume();
+      }
+      function fxBeep() {
+        if (!fxSound || !fxAudio || fxAudio.state !== 'running') return;
+        const t = fxAudio.currentTime, o = fxAudio.createOscillator(), g = fxAudio.createGain();
+        o.type = 'square';
+        o.frequency.setValueAtTime(988, t);
+        o.frequency.setValueAtTime(1319, t + .08);
+        g.gain.setValueAtTime(.07, t);
+        g.gain.exponentialRampToValueAtTime(.001, t + .4);
+        o.connect(g).connect(fxAudio.destination);
+        o.start(t);
+        o.stop(t + .4);
+      }
+      document.addEventListener('pointerdown', fxUnlock);
+      (() => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'btnCoinSound';
+        const label = () => { btn.textContent = fxSound ? '🔊 Suara koin: aktif' : '🔇 Suara koin: mati'; btn.setAttribute('aria-pressed', fxSound); };
+        btn.addEventListener('click', () => {
+          fxSound = !fxSound;
+          try { localStorage.setItem('pcc_coin_sound', fxSound ? 'on' : 'off'); } catch (_) {}
+          label(); fxUnlock(); setTimeout(fxBeep, 80);
+        });
+        label();
+        document.querySelector('header').appendChild(btn);
+      })();
+
       function renderAll() {
         // Line selalu urut abjad dan angka (A1A, A2B1A, ..., J2A, K1A)
         getActiveRecord().lines.sort((x, y) => x.name.localeCompare(y.name, 'en', { numeric: true }));
         renderQuickLogin();
         renderDashboard();
         renderOperatorHub();
+        fxCheck();
       }
 
       // ==================== EVENT BINDINGS ====================
       document.querySelectorAll('.mode-tab').forEach(btn => {
-        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+        btn.addEventListener('click', () => { setMode(btn.dataset.mode); setTimeout(fxFlush, 350); });
       });
 
       $('btnBannerBackToday')?.addEventListener('click', () => {
