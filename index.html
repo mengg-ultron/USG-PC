@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0" />
-  <title>PT UNGARAN SARI GARMENTS CONGOL — Production Control Center (Release v1.0)</title>
+  <title>PT UNGARAN SARI GARMENTS CONGOL 3 — Production Control Center (Release v1.0)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -183,7 +183,7 @@
 </style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
-  <div id="splash" role="img" aria-label="PT Ungaran Sari Garments Congol">
+  <div id="splash" role="img" aria-label="PT Ungaran Sari Garments Congol 3">
     <div class="sp-sheet sp-navy"></div>
     <div class="sp-sheet sp-gold"></div>
     <div class="sp-sheet sp-main">
@@ -192,7 +192,7 @@
         <div class="sp-logo"><img id="spLogo" alt="Busana Apparel Group"><span class="sp-shine"></span></div>
         <div class="sp-line"></div>
         <div class="sp-name">PT UNGARAN SARI GARMENTS</div>
-        <div class="sp-unit">CONGOL</div>
+        <div class="sp-unit">CONGOL 3</div>
         <div class="sp-sub">Production Monitoring Dashboard</div>
       </div>
     </div>
@@ -229,7 +229,7 @@
             <span class="hidden sm:block self-stretch w-px bg-slate-300"></span>
             <div class="text-center sm:text-left">
               <h1 class="font-black text-[#0c2d57]" style="font-size:clamp(17px,2.6vw,30px);letter-spacing:.03em">PT UNGARAN SARI GARMENTS</h1>
-              <div class="font-extrabold text-[#0c2d57]/80" style="font-size:clamp(13px,1.8vw,21px);letter-spacing:.3em">CONGOL</div>
+              <div class="font-extrabold text-[#0c2d57]/80" style="font-size:clamp(13px,1.8vw,21px);letter-spacing:.3em">CONGOL 3</div>
             </div>
           </div>
         </div>
@@ -1030,6 +1030,15 @@
         return `<span style="display:block;margin-top:2px;padding:1px 6px;border-radius:99px;background:#fef3c7;color:#92400e;font-size:9px;font-weight:800;white-space:nowrap">☕ Istirahat ${hhmm(br.at)}-${hhmm(br.at + br.len)}</span>`;
       }
 
+      // Jam selesai = jam mulai + jam kerja efektif + istirahat (07:00 + 7,5 jam + 30 menit = 15:00)
+      function endMin(line, wh) {
+        const br = breakOf(line), from = startOf(line);
+        let end = from + Math.round(wh * 60);
+        if (br.at != null && br.at >= from && br.at < end) end += br.len;
+        return end;
+      }
+      const endOf = (line, wh) => hhmm(endMin(line, wh));
+
       function getHourTimeRange(hrNum, line) {
         const br = breakOf(line);
         let t = startOf(line), from = t;
@@ -1038,6 +1047,9 @@
           from = t; t += 60;
           if (br.at != null && from < br.at && t > br.at) t += br.len;
         }
+        // HR terakhir berhenti di jam selesai line (mis. 7,5 jam: HR 8 hanya setengah jam)
+        const end = endMin(line, Number(line?.wh) || 8);
+        if (from < end && t > end) t = end;
         return `${hhmm(from)} - ${hhmm(t)}`;
       }
 
@@ -1781,7 +1793,7 @@
           docPdf.setTextColor(255, 255, 255);
           docPdf.setFontSize(15);
           docPdf.setFont(undefined, 'bold');
-          docPdf.text('PT UNGARAN SARI GARMENTS CONGOL — Busana Apparel Group', 14, 10);
+          docPdf.text('PT UNGARAN SARI GARMENTS CONGOL 3 — Busana Apparel Group', 14, 10);
           docPdf.setFontSize(9.5);
           docPdf.setFont(undefined, 'normal');
           docPdf.text(`Sewing Production Report (${meta.periodLabel})  |  Exported On: ${meta.exportedOnText}`, 14, 16.5);
@@ -1930,7 +1942,7 @@
             </style></head>
             <body>
               <table>
-                <tr><th colspan="11" style="font-size:16px;">PT UNGARAN SARI GARMENTS CONGOL — ${periodLabel.toUpperCase()} REPORT</th></tr>
+                <tr><th colspan="11" style="font-size:16px;">PT UNGARAN SARI GARMENTS CONGOL 3 — ${periodLabel.toUpperCase()} REPORT</th></tr>
                 <tr><td colspan="11" style="font-weight:bold; background:#f0f9ff; color:#0c2d57;">Data Period: ${meta.dataPeriodText}</td></tr>
                 <tr><td colspan="11">Exported On: ${meta.exportedOnText} | Plan: ${totalPlan} PCS | Actual: ${totalAct} PCS | Overall EFF: ${formatEff(avgEff)}</td></tr>
                 <tr><td colspan="11"></td></tr>
@@ -1983,7 +1995,7 @@
           const avgEff = totalAvail > 0 ? Math.min(150, Math.round((totalProd / totalAvail) * 10000) / 100) : 0;
 
           const csvRows = [
-            ['PT UNGARAN SARI GARMENTS CONGOL - BUSANA APPAREL GROUP'],
+            ['PT UNGARAN SARI GARMENTS CONGOL 3 - BUSANA APPAREL GROUP'],
             [`SEWING PRODUCTION REPORT (${periodLabel.toUpperCase()})`],
             [`Data Period: ${meta.dataPeriodText}`],
             [`Period: ${periodLabel}`, `Active Hour: HR ${activeHr}`, `Plan: ${totalPlan}`, `Actual: ${totalAct}`, `Overall EFF: ${formatEff(avgEff)}`],
@@ -2786,7 +2798,7 @@
               const diff = act - tgt, pct = tgt > 0 ? Math.round(act / tgt * 100) : 0, level = levelOf(act, tgt);
               const main = lines[0], b = breakOf(main);
               const meta = [...new Set(lines.map(l => l.buyer))].concat(lines.map(l => l.style)).filter(v => v && v !== '-').join(' · ');
-              const editable = lines.length === 1 && canManage() && (!CLOUD || canEdit(main.name));
+              const editable = lines.length === 1 && canEditExtra() && (!CLOUD || canEdit(main.name));
               return `<div class="lc-face ${level[0]}">
                 <div class="lc-h flex justify-between items-start gap-2">
                   <div class="min-w-0"><h3 class="text-xl font-black">${esc(lines.length === 1 ? main.name : groupName)}</h3><p class="text-[11px] font-extrabold truncate">${esc(meta)}</p></div>
@@ -2806,7 +2818,7 @@
                     <div><small>MP</small><b>${mp}</b></div><div><small>SMV</small><b>${esc(lines.map(l => l.smv).join('/'))}</b></div><div><small>Forecast</small><b>${fmt(day)}</b></div>
                   </div>
                   ${teamBox(main)}
-                  <div class="box" style="grid-template-columns:1fr auto"><b>${wh} HRS</b><b>Mulai ${hhmm(startOf(main))}${b.at != null && b.len ? ` · Break ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</b></div>
+                  <div class="box" style="grid-template-columns:1fr auto"><b>${wh} HRS</b><b>${hhmm(startOf(main))} - ${endOf(main, wh)}${b.at != null && b.len ? ` · Break ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</b></div>
                 </div>
               </div>`;
             };
@@ -3097,7 +3109,7 @@
         // Mechanic dan QC hanya melihat: sembunyikan semua bagian input
         const viewOnly = CLOUD && VIEW_ONLY.includes(currentUser.role);
         [...wsPanel.children].forEach(c => c.classList.toggle('viewer-hide', viewOnly && !c.contains($('btnLogout')) && c !== pastBanner));
-        $('lineInfoForm')?.classList.toggle('viewer-hide', !canManage());
+        $('lineInfoForm')?.classList.toggle('viewer-hide', !canEditExtra());
         $('btnActivateDualStyle')?.classList.toggle('viewer-hide', !isLineAdmin());
         if (viewOnly) {
           $('sessionLineText').textContent = 'Akun hanya melihat. Buka Main Dashboard untuk monitoring.';
@@ -3536,11 +3548,12 @@
       }
 
       // ==================== PERFORMANCE MODAL ====================
-      const MANAGERS = ['admin', 'operator', 'ie', 'senior_ie'];
+      const MANAGERS = ['admin', 'ie', 'senior_ie']; // kelola akun: hanya IE
       const canManage = () => !!currentUser && MANAGERS.includes(currentUser.role);
       const TEAM = { ie: 'IE', sie: 'Senior IE', spv: 'SPV', chief: 'Chief SPV', mech: 'Mechanic', mechl: 'Mechanic Leader', qc: 'QC' };
       // SPV dan Chief SPV hanya boleh membuka "Edit foto, tim & jam"
-      const canEditExtra = () => canManage() || ['spv', 'chief_spv'].includes(currentUser?.role);
+      // Edit dashboard: IE (semua line), Line Leader, SPV Line, Chief SPV (line masing-masing)
+      const canEditExtra = () => canManage() || ['operator', 'spv', 'chief_spv'].includes(currentUser?.role);
       const teamOf = (l) => inherit(l, 'team', 'name') || {};
       // Ambil foto/tim dari hari lain jika hari ini belum diisi
       const inherit = (line, key, match) => line[key] || Object.keys(recordsByDate).sort().reverse()
@@ -3745,7 +3758,7 @@
 
       function editExtra(line, box, inCard) {
         const t = teamOf(line);
-        const full = canManage(); // tipe line dan jumlah mesin hanya IE dan Line Leader
+        const full = canEditExtra(); // tipe line dan jumlah mesin
         const f = (label, name, val, type = 'text', more = '') => `<label class="text-[10px] font-bold text-slate-500">${label}<input name="${name}" type="${type}" value="${esc(val ?? '')}" ${more} class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm"></label>`;
         box.innerHTML = `<form class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl border border-slate-200">
           <label class="col-span-full text-[10px] font-bold text-slate-500">Foto produk<input name="photo" type="file" accept="image/*" class="block text-xs"></label>
@@ -3776,7 +3789,7 @@
       function renderHourTimeBar(line, pills) {
         let el = $('hrTimeBar');
         if (!el) { el = document.createElement('form'); el.id = 'hrTimeBar'; el.className = 'flex flex-wrap items-end gap-2 mb-2 w-full'; pills.before(el); }
-        el.hidden = CLOUD && !canManage();
+        el.hidden = CLOUD && !canEditExtra();
         // Tidak dibangun ulang jika datanya sama, agar ketikan tidak hilang saat sinkron
         const sig = [activeDate, line.name, line.startTime, line.breakStart, line.breakMin].join('|');
         if (el.dataset.sig === sig) return;
@@ -3835,7 +3848,7 @@
           const avgEff = totalAvail > 0 ? Math.min(150, Math.round((totalProd / totalAvail) * 10000) / 100) : 0;
           const ach = totalPlan > 0 ? Math.round((totalAct / totalPlan) * 100) : 0;
 
-          $('perfModalSub').textContent = `Congol Overview · ${periodLabel}`;
+          $('perfModalSub').textContent = `Congol 3 Overview · ${periodLabel}`;
           $('perfModalTitle').textContent = 'All Lines Performance';
           $('perfChartCaption').textContent = `Actual vs ${periodLabel} Target (Date: ${formatDateReadable(activeDate)})`;
 
