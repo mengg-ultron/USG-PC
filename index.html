@@ -868,6 +868,8 @@
             mc: Number(l.mc) || 0,
             startHr: Number(l.startHr) || 1,
             endHr: Number(l.endHr) || (Number(l.wh) || 8),
+            // Ikut disalin ke hari berikutnya (output dan alasan loss tidak)
+            ...Object.fromEntries(['team', 'type', 'startTime', 'breakStart', 'breakMin'].filter(k => l[k]).map(k => [k, l[k]])),
             hourlyActuals: normalizeHourlyArray([], l.wh)
           })),
           logs: []
