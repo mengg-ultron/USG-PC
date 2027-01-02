@@ -294,6 +294,20 @@ img[data-zoom]{cursor:zoom-in}
 #btnDashToday{display:none}
 #btnCalendar,#btnDashExport{padding:11px 22px}
 </style>
+<style>
+@media(min-width:1100px){.kpi-row{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:10px!important}
+.kpi-row .kc{padding:12px 12px}.kpi-row .kc-v{font-size:clamp(22px,2.1vw,34px)}.kpi-row .kc-t{padding-right:34px;font-size:12px}
+.kpi-row .kc-i{width:30px;height:30px;right:10px;top:10px}.kpi-row .kc-i svg{width:18px;height:18px}.kpi-row .kc-s{font-size:10px}}
+.pn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.pn{--c:#b45309;--b:#fffbeb;display:grid;grid-template-columns:1fr auto;gap:3px 8px;align-items:center;text-align:left;background:var(--b);border:1px solid color-mix(in srgb,var(--c) 30%,#fff);border-radius:12px;padding:10px 12px}
+.pn.k,.pn.t,.pn.h{border-left:5px solid var(--c)}
+.pn b{font-size:14px;font-weight:900;color:#1e293b}.pn em{font-style:normal;font-size:10px;font-weight:800;margin-left:8px;color:var(--c)}
+.pn strong{font-size:15px;font-weight:900;color:var(--c);text-align:right}.pn small{font-size:11px;font-weight:700;color:#64748b}.pn small:last-child{text-align:right}
+.pn.k,.pn-key .k{--c:#be123c;--b:#fff1f2}.pn.t,.pn-key .t{--c:#c2410c;--b:#fff7ed}.pn.h,.pn-key .h{--c:#a16207;--b:#fefce8}
+.pn-key{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px;font-size:12px;font-weight:800;color:#334155}
+.pn-key span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--c);margin-right:6px}
+.pn-empty,.pn-wait{font-size:12px;font-weight:700;color:#64748b}.pn-wait{margin-top:10px}
+</style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash" role="img" aria-label="PT Ungaran Sari Garments Congol 3">
@@ -409,7 +423,7 @@ img[data-zoom]{cursor:zoom-in}
       </div>
 
       <!-- KPI Cards -->
-      <section class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+      <section class="kpi-row grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         <div class="kc" style="background:linear-gradient(135deg,#0c2d57,#1d5a9e)">
           <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>
           <div class="kc-t">Daily Forecast</div>
@@ -463,14 +477,14 @@ img[data-zoom]{cursor:zoom-in}
       <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 flex flex-col gap-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black uppercase tracking-wider text-rose-700">TOP 5 LINE PRIORITAS</h3>
+            <h3 class="text-xs font-black uppercase tracking-wider text-rose-700">Line Tertinggal dari Forecast</h3>
             <span id="attCountBadge" class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-black">0</span>
           </div>
           <div id="attentionContainer" class="flex flex-col gap-2"></div>
         </div>
         <div class="glass-card rounded-2xl p-4 flex flex-col gap-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black uppercase tracking-wider text-amber-700">LINE BELUM INPUT</h3>
+            <h3 class="text-xs font-black uppercase tracking-wider text-amber-700">Efisiensi di Bawah Standar 75%</h3>
             <span id="effCountBadge" class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-black">0</span>
           </div>
           <div id="effAttentionContainer" class="flex flex-col gap-2.5"></div>
@@ -2898,6 +2912,32 @@ img[data-zoom]{cursor:zoom-in}
         });
       }
 
+      // Dua panel perhatian: tertinggal dari forecast & efisiensi di bawah standar
+      function renderPanels() {
+        const hr = getActiveHour();
+        const rows = viewRecord().lines.map(l => ({ l, m: calcLineMetrics(l, hr), goal: goalOf(l) })).filter(x => x.m.actual > 0);
+        const byName = (a, b) => String(a.l.name).localeCompare(String(b.l.name), 'id', { numeric: true });
+        const LV = [['k', 'Kritis', 70], ['t', 'Tertinggal', 80], ['h', 'Hampir Tercapai', 100]];
+        const behind = rows.filter(x => x.goal > 0 && x.m.actual < x.goal)
+          .map(x => { const pct = Math.floor(x.m.actual / x.goal * 100); return { ...x, pct, lv: LV.find(v => pct < v[2]) }; })
+          .sort((a, b) => a.pct - b.pct);
+        const low = rows.filter(x => x.m.eff < STD_EFF).sort(byName);
+        const card = (l, cls, left, right, sub, subRight) => `<button type="button" data-open-line="${esc(l.name)}" class="pn ${cls}">
+          <span><b>${esc(l.name)}</b>${left}</span><strong>${right}</strong><small>${sub}</small><small>${subRight}</small></button>`;
+        $('attCountBadge').textContent = behind.length;
+        $('attentionContainer').innerHTML = behind.length
+          ? `<div class="pn-key">${LV.map(v => `<span class="${v[0]}">${v[1]} ${behind.filter(x => x.lv === v).length}</span>`).join('')}</div>
+             <div class="pn-grid">${behind.map(({ l, m, goal, pct, lv }) => card(l, lv[0], `<em>${lv[1]}</em>`, `-${fmt(goal - m.actual)} PCS`, esc([l.buyer, l.style].filter(Boolean).join(' · ')), `Capai ${pct}% · Eff ${formatEff(m.eff)}`)).join('')}</div>`
+          : '<p class="pn-empty">Tidak ada line yang tertinggal.</p>';
+        $('effCountBadge').textContent = low.length;
+        const waiting = viewRecord().lines.filter(l => missingHours(l).length).map(l => l.name);
+        $('effAttentionContainer').innerHTML = (low.length
+          ? `<div class="pn-grid">${low.map(({ l, m }) => card(l, 'e', '', formatEff(m.eff), `${esc(l.buyer || '-')} · ${esc(l.mp || 0)} operator`, `SMV ${esc(l.smv || '-')}`)).join('')}</div>`
+          : '<p class="pn-empty">Belum ada line di bawah standar.</p>')
+          + (waiting.length && !isOff(activeDate) ? `<p class="pn-wait"><b>${waiting.length} line menunggu input:</b> ${waiting.map(esc).join(', ')}</p>` : '');
+        ['attentionContainer', 'effAttentionContainer'].forEach(id => $(id).querySelectorAll('[data-open-line]').forEach(el => el.addEventListener('click', () => openPerfModal(el.dataset.openLine))));
+      }
+
       function drawDashboard() {
         renderPersonBar();
         renderFloatBar();
@@ -2905,6 +2945,7 @@ img[data-zoom]{cursor:zoom-in}
         renderLossPareto();
         renderTeamPerf();
         renderOffDay();
+        renderPanels();
         const lines = viewRecord().lines;
         const item = (name, sub, right, cls) => `<div class="rounded-xl border p-2.5 flex items-start justify-between gap-2 ${cls}"><div class="min-w-0"><div class="text-xs font-black text-slate-800">${esc(name)}</div><div class="text-[10px] font-bold text-slate-500">${esc(sub)}</div></div><div class="text-xs font-black text-right">${esc(right)}</div></div>`;
         const behind = lines.map(l => ({ l, m: calcLineMetrics(l, getActiveHour()) }))
