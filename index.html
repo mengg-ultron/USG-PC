@@ -1767,9 +1767,14 @@
       const shiftOffset = (line) => line?.shift === 'siang' ? SHIFT_SIANG_START - 7 : 0;
       function lineStatus(actual, target, variance) {
         if (isOff(activeDate)) return { text: 'Libur', cls: 'bg-slate-100 text-slate-600' };
-        if (target > 0 && actual >= target) return { text: 'Complete', cls: 'bg-emerald-100 text-emerald-700' };
-        if (variance < 0) return { text: 'Attention', cls: 'bg-rose-100 text-rose-700' };
-        return { text: 'On Progress', cls: 'bg-sky-100 text-sky-700' };
+        // Persen terhadap target berjalan (actual - variance), sama dengan keterangan Line Performance
+        const now = actual - variance;
+        if (!(now > 0) && !(target > 0 && actual >= target)) return { text: 'Belum Mulai', cls: 'bg-slate-100 text-slate-600' };
+        const pct = now > 0 ? Math.round(actual / now * 100) : 100;
+        if (pct >= 100) return { text: 'Complete', cls: 'bg-emerald-100 text-emerald-700' };
+        if (pct >= 80) return { text: 'Alert', cls: 'bg-yellow-100 text-yellow-800' };
+        if (pct >= 70) return { text: 'Attention', cls: 'bg-orange-100 text-orange-700' };
+        return { text: 'Critical', cls: 'bg-rose-100 text-rose-700' };
       }
 
       // Acuan produksi: komitmen output; Daily Target dipakai hanya jika komitmen belum diisi
@@ -1818,9 +1823,11 @@
         let hrLimit = hrOverride !== undefined ? hrOverride : getActiveHour();
         const siangToday = line.shift === 'siang' && activeDate === getTodayKey();
         if (siangToday) hrLimit = Math.max(0, new Date().getHours() - SHIFT_SIANG_START + 1);
+        const notStarted = activeDate > getTodayKey() || (activeDate === getTodayKey() && clockNow() < startOf(line));
+        if (notStarted) hrLimit = 0;
         const before = workedUpTo(line, startHr - 1);
         const worked = (n) => Math.max(0, Math.min(wh, workedUpTo(line, Math.min(n, endHr)) - before));
-        let elapsedHr = siangToday && hrLimit === 0 ? 0 : startHr > 1 ? worked(hrLimit) : Math.max(0.5, worked(Math.max(1, Number(hrLimit) || 1)));
+        let elapsedHr = notStarted || (siangToday && hrLimit === 0) ? 0 : startHr > 1 ? worked(hrLimit) : Math.max(0.5, worked(Math.max(1, Number(hrLimit) || 1)));
         // Jam yang sudah diisi ikut dihitung sebagai jam berjalan
         const slots = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
         const lastFilled = slots.reduce((last, v, i) => v > 0 ? i + 1 : last, 0);
@@ -2464,7 +2471,7 @@
       // Kotak status line: angka besar dengan grafik output per jam di belakangnya
       function tvTile({ l, m }) {
         const st = lineStatus(m.actual, goalOf(l), m.variance).text;
-        const [color, icon] = st === 'Complete' ? ['#047857', '✓'] : st === 'Attention' ? ['#e11d48', '▼'] : ['#1d4ed8', '●'];
+        const [color, icon] = { Complete: ['#047857', '✓'], Alert: ['#a16207', '●'], Attention: ['#c2410c', '▼'], Critical: ['#be123c', '▼'] }[st] || ['#475569', '●'];
         const start = Math.max(1, Math.floor(Number(l.startHr) || 1));
         const hours = m.slots.filter((v, i) => v > 0 || start + i <= getActiveHour());
         const values = hours.length > 1 ? hours : [hours[0] || 0, hours[0] || 0];
@@ -3011,8 +3018,9 @@
         const tgt = m.exactPerHour || 0;
         const nextHr = forecastOf(line)?.hours[0]?.hr;
         const ranges = slotRanges(line);
+        const passed = (n) => activeDate < getTodayKey() || (activeDate === getTodayKey() && !!ranges[n] && ranges[n][1] <= clockNow());
         const rows = m.slots.map((v, i) => { const mins = ranges[first - 1 + i] ? slotWork(line, ranges[first - 1 + i]) : 60, t = tgt * mins / 60;
-          return { hr: first + i, v, t, done: v > 0 || (first + i < activeHr && first + i !== nextHr),
+          return { hr: first + i, v, t, done: v > 0 || (passed(first - 1 + i) && first + i !== nextHr),
             plan: t ? v / t * 100 : 0, eff: mp && mins ? v * smv / (mp * mins) * 100 : 0, prod: mc && mins ? v * 8 * 60 / mins / mc : 0 }; });
         const top = Math.max(tgt, ...rows.map(r => r.v), 1), maxProd = Math.max(...rows.map(r => r.prod), 1);
         const bar = (key, h, color, label, inner = '') => `<div data-s="${key}" style="flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font-size:9px;font-weight:800;white-space:nowrap">${label}</span><div style="position:relative;width:100%;height:${Math.min(1, h) * 85}%;background:${color};border-radius:5px 5px 0 0">${inner}</div></div>`;
