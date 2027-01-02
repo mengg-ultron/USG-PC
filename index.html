@@ -1177,6 +1177,7 @@
             const key = date + '|' + line.name;
             seen.add(key);
             if (!canEdit(line.name)) continue;
+            if (!base.rows[key] && holidayOf(date) && !(getLineFullDayActual(line) > 0)) continue;
             const now = lineParts(line), old = base.rows[key];
             const infoChanged = Boolean(old) && stable(old.info) !== stable(now.info);
             const len = Math.max(now.hours.length, old ? old.hours.length : 0);
@@ -1201,7 +1202,8 @@
       // Hanya mengambil baris yang berubah sejak sinkron terakhir
       async function pullAll() {
         const mark = edits;
-        if (currentUser) check(await sb.rpc('pcc_rollover', { p_date: getTodayKey() }));
+        await loadHolidays();
+        if (currentUser && !holidayOf(getTodayKey())) check(await sb.rpc('pcc_rollover', { p_date: getTodayKey() }));
         const first = !base.since;
         // Mundur 1 menit agar perubahan yang tersimpan hampir bersamaan tidak terlewat
         const since = first ? '1970-01-01T00:00:00Z' : new Date(Date.parse(base.since) - 60000).toISOString();
@@ -1376,131 +1378,115 @@
         load();
       }
 
-      // ==================== IE DELAY TRACKER ====================
-      const DELAY_CATEGORIES = ['Mesin rusak', 'Tunggu material', 'Ganti style', 'Absen / MP kurang', 'Masalah kualitas', 'Lainnya'];
-      function openDelayTracker() {
-        if (!sb || !currentUser) return showToast('Login dulu untuk membuka IE Delay.');
-        const box = 'class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold w-full bg-white"';
-        const opt = (list, first) => (first ? `<option value="">${first}</option>` : '') + list.map(v => `<option>${esc(v)}</option>`).join('');
-        const lineNames = [...new Set(Object.values(recordsByDate).flatMap(r => r.lines.map(l => l.name)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-        const all = ['admin', 'ie', 'senior_ie', 'chief_spv', 'mechanic', 'qc'].includes(currentUser.role);
-        const inputLines = lineNames.filter(n => all || canEdit(n));
-        const today = getTodayKey(), weekAgo = shiftDateKey(today, -6);
-        document.body.insertAdjacentHTML('beforeend', `
-          <div id="delayView" class="fixed inset-0 z-[105] overflow-y-auto p-3" style="position:fixed;inset:0;z-index:105;background:#eef2f8">
-            <div class="max-w-3xl mx-auto flex flex-col gap-3">
-              <div class="flex justify-between items-center"><h3 class="text-xl font-black text-[#0c2d57]">IE Delay Tracker</h3><button type="button" data-close class="px-4 py-2 rounded-full bg-white text-xs font-extrabold">✕ Tutup</button></div>
-              <form class="glass-card rounded-2xl p-4 grid grid-cols-2 gap-2">
-                <input type="hidden" name="id" />
-                <input type="date" name="date" value="${today}" max="${today}" required ${box} />
-                <input type="time" name="time" value="${new Date().toTimeString().slice(0, 5)}" required ${box} />
-                <select name="line" required ${box}>${opt(inputLines, 'Pilih line')}</select>
-                <input name="style" placeholder="Style" ${box} />
-                <input name="process" placeholder="Proses" required ${box} />
-                <select name="category" required ${box}>${opt(DELAY_CATEGORIES)}</select>
-                <input type="number" name="minutes" min="1" max="900" placeholder="Durasi (menit)" required ${box} />
-                <input name="description" placeholder="Keterangan" ${box} />
-                <button data-save class="col-span-2 py-2.5 rounded-xl bg-[#0c2d57] text-white font-extrabold text-sm">Catat Delay</button>
-              </form>
-              <p role="status" class="text-xs font-bold text-rose-600"></p>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <input type="date" data-from value="${weekAgo}" aria-label="Dari tanggal" ${box} />
-                <input type="date" data-to value="${today}" aria-label="Sampai tanggal" ${box} />
-                <select data-line ${box}>${opt(lineNames, 'Semua line')}</select>
-                <select data-cat ${box}>${opt(DELAY_CATEGORIES, 'Semua kategori')}</select>
-              </div>
-              <div data-summary class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
-              <div class="flex gap-2"><button type="button" data-csv class="px-4 py-2 rounded-full bg-white text-xs font-extrabold">Export CSV</button><button type="button" data-pdf class="px-4 py-2 rounded-full bg-white text-xs font-extrabold">Export PDF</button></div>
-              <div data-list class="flex flex-col gap-2"></div>
-            </div>
-          </div>`);
-        const root = $('delayView'), form = root.querySelector('form'), f = form.elements;
-        const say = (t) => { root.querySelector('[role="status"]').textContent = t; };
-        const q = (sel) => root.querySelector(sel);
-        const canChange = (r) => ['admin', 'ie', 'senior_ie'].includes(currentUser.role) || r.user_id === myId;
-        let rows = [], shown = [], myId = null;
-        const top = (key, weight) => {
-          const sum = {};
-          shown.forEach(r => { sum[r[key]] = (sum[r[key]] || 0) + weight(r); });
-          const best = Object.entries(sum).sort((a, b) => b[1] - a[1])[0];
-          return best ? best[0] : '-';
-        };
+      // ==================== KALENDER KERJA ====================
+      // Libur nasional (L) dan cuti bersama (C) menurut SKB 3 Menteri. 2026 hanya akhir tahun.
+      var NATIONAL = Object.fromEntries(`2026-12-24 C Cuti bersama Natal|2026-12-25 L Hari Raya Natal|2027-01-01 L Tahun Baru 2027|2027-01-05 L Isra Mikraj|2027-02-05 C Cuti bersama Imlek|2027-02-06 L Tahun Baru Imlek|2027-03-08 L Hari Suci Nyepi|2027-03-09 C Cuti bersama Idulfitri|2027-03-10 L Idulfitri 1448 H|2027-03-11 L Idulfitri 1448 H|2027-03-12 C Cuti bersama Idulfitri|2027-03-15 C Cuti bersama Idulfitri|2027-03-25 C Cuti bersama Wafat Yesus Kristus|2027-03-26 L Wafat Yesus Kristus|2027-03-28 L Paskah|2027-05-01 L Hari Buruh|2027-05-06 L Kenaikan Yesus Kristus|2027-05-17 L Iduladha 1448 H|2027-05-18 C Cuti bersama Iduladha|2027-05-19 C Cuti bersama Waisak|2027-05-20 L Hari Raya Waisak|2027-06-01 L Hari Lahir Pancasila|2027-06-06 L Tahun Baru Islam|2027-08-15 L Maulid Nabi|2027-08-17 L Proklamasi Kemerdekaan|2027-12-24 C Cuti bersama Natal|2027-12-25 L Hari Raya Natal|2027-12-26 L Isra Mikraj`
+        .split('|').map(x => [x.slice(0, 10), { type: x[11] === 'C' ? 'cuti' : 'nasional', name: x.slice(13) }]));
+      var holidayRows = {}; // perubahan dari IE: { tanggal: { kind: 'libur' | 'kerja', name } }
+      try { holidayRows = JSON.parse(localStorage.getItem('pcc_holidays') || '{}'); } catch (_) {}
+
+      function holidayOf(d) {
+        const own = holidayRows[d];
+        if (own) return own.kind === 'kerja' ? null : { type: 'pabrik', name: own.name || 'Libur pabrik' };
+        if (NATIONAL[d]) return NATIONAL[d];
+        return new Date(d + 'T12:00:00Z').getUTCDay() === 0 ? { type: 'minggu', name: 'Hari Minggu' } : null;
+      }
+      const hasOutput = (d) => (recordsByDate[d]?.lines || []).some(l => getLineFullDayActual(l) > 0);
+      // Libur tanpa produksi (lembur di hari libur tetap dihitung sebagai hari kerja)
+      const isOff = (d) => !!holidayOf(d) && !hasOutput(d);
+      const canSetHoliday = () => ['admin', 'ie', 'senior_ie'].includes(currentUser?.role);
+
+      function stepWorkday(from, step) {
+        let d = from;
+        for (let i = 0; i < 40; i++) { d = shiftDateKey(d, step); if (!isOff(d) || d === getTodayKey()) return d; }
+        return shiftDateKey(from, step);
+      }
+
+      async function loadHolidays() {
+        if (!sb) return;
+        try {
+          const res = await sb.from('pcc_holidays').select('*');
+          if (res.error) return; // tabel belum dibuat: pakai kalender nasional saja
+          const next = Object.fromEntries(res.data.map(r => [r.date, { kind: r.kind, name: r.name }]));
+          if (JSON.stringify(next) === JSON.stringify(holidayRows)) return;
+          holidayRows = next;
+          localStorage.setItem('pcc_holidays', JSON.stringify(next));
+          renderAll();
+        } catch (_) {}
+      }
+
+      function openCalendar() {
+        let month = activeDate.slice(0, 7), picked = activeDate;
+        document.body.insertAdjacentHTML('beforeend', '<div id="calView" style="position:fixed;inset:0;z-index:105;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:12px"><div class="bg-white rounded-3xl p-4 w-full max-w-sm overflow-y-auto" style="max-height:100%"></div></div>');
+        const root = $('calView'), box = root.firstElementChild;
+        const color = { nasional: '#dc2626', minggu: '#dc2626', cuti: '#d97706', pabrik: '#7c3aed' };
+        let message = '';
         const draw = () => {
-          shown = rows.filter(r => (!q('[data-line]').value || r.line === q('[data-line]').value) && (!q('[data-cat]').value || r.category === q('[data-cat]').value));
-          q('[data-summary]').innerHTML = [['Total menit', fmt(shown.reduce((n, r) => n + r.minutes, 0))], ['Frekuensi', shown.length],
-            ['Delay tersering', top('category', () => 1)], ['Line delay tertinggi', top('line', r => r.minutes)]]
-            .map(([t, v]) => `<div class="glass-card rounded-2xl p-3"><div class="text-[10px] font-extrabold uppercase text-slate-400">${t}</div><div class="text-lg font-black text-[#0c2d57]">${esc(v)}</div></div>`).join('');
-          q('[data-list]').innerHTML = shown.map(r => `
-            <div class="glass-card rounded-2xl p-3 flex justify-between gap-3">
-              <div class="min-w-0"><div class="text-sm font-black text-[#0c2d57]">${esc(r.line)} · ${esc(r.process)} · ${r.minutes} menit</div>
-                <div class="text-[11px] font-bold text-slate-500">${r.work_date} ${r.at_time.slice(0, 5)} · ${esc(r.category)} · ${esc(r.recorded_by || '-')}${r.description ? ' · ' + esc(r.description) : ''}</div></div>
-              ${canChange(r) ? `<div class="flex gap-1.5 shrink-0 self-start"><button type="button" data-edit="${r.id}" class="px-3 py-1.5 rounded-full bg-slate-100 text-xs font-extrabold">Ubah</button><button type="button" data-del="${r.id}" class="px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-extrabold">Hapus</button></div>` : ''}
-            </div>`).join('') || '<div class="text-sm font-bold text-slate-400 text-center py-6">Belum ada delay pada filter ini.</div>';
+          const first = new Date(month + '-01T12:00:00Z');
+          const count = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+          const days = Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+          const list = days.filter(d => holidayOf(d) && holidayOf(d).type !== 'minggu');
+          const h = holidayOf(picked);
+          const nav = 'type="button" class="w-9 h-9 rounded-full bg-slate-100 font-black"';
+          box.innerHTML = `
+            <div class="flex justify-between items-center mb-2"><button ${nav} data-month="-1" aria-label="Bulan sebelumnya">‹</button>
+              <b class="text-[#0c2d57]">${first.toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b>
+              <button ${nav} data-month="1" aria-label="Bulan berikutnya">›</button></div>
+            <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">
+              ${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<div class="text-[10px] font-extrabold text-slate-400">${x}</div>`).join('')}
+              ${'<div></div>'.repeat((first.getUTCDay() + 6) % 7)}
+              ${days.map(d => {
+                const x = holidayOf(d), c = x ? color[x.type] : '';
+                return `<button type="button" data-day="${d}" title="${x ? esc(x.name) : 'Hari kerja'}" style="height:38px;border-radius:10px;font-weight:800;font-size:13px;color:${x ? c : '#0c2d57'};background:${x ? c + '1a' : '#f8fafc'};border:2px solid ${d === picked ? '#0c2d57' : d === getTodayKey() ? '#38bdf8' : 'transparent'}">${Number(d.slice(8))}${hasOutput(d) ? '<span style="display:block;width:5px;height:5px;border-radius:9px;background:#10b981;margin:auto"></span>' : ''}</button>`;
+              }).join('')}
+            </div>
+            <div class="mt-3 p-3 rounded-2xl bg-slate-50 text-xs font-bold text-slate-600">
+              <div class="font-black text-[#0c2d57]">${formatDateReadable(picked)}</div>
+              <div style="color:${h ? color[h.type] : '#047857'}">${h ? 'Libur: ' + esc(h.name) : 'Hari kerja'}</div>
+              <button type="button" data-view class="mt-2 w-full py-2 rounded-xl bg-[#0c2d57] text-white font-extrabold">Lihat data tanggal ini</button>
+              ${canSetHoliday() ? `<input data-name maxlength="60" placeholder="Keterangan libur" value="${esc(holidayRows[picked]?.name || '')}" class="mt-2 w-full px-3 py-2 rounded-xl border border-slate-300" />
+                <div class="flex gap-2 mt-2"><button type="button" data-set="libur" class="flex-1 py-2 rounded-xl bg-rose-600 text-white font-extrabold">Set Libur</button><button type="button" data-set="kerja" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">Set Hari Kerja</button></div>
+                ${holidayRows[picked] ? '<button type="button" data-set="reset" class="mt-2 w-full py-2 rounded-xl bg-slate-200 font-extrabold">Kembali ke kalender nasional</button>' : ''}` : ''}
+              <div role="status" class="text-rose-600 mt-1">${message}</div>
+            </div>
+            ${list.length ? `<div class="mt-2 text-[11px] font-bold text-slate-500">${list.map(d => `<div><span style="color:${color[holidayOf(d).type]}">${Number(d.slice(8))}</span> · ${esc(holidayOf(d).name)}</div>`).join('')}</div>` : ''}
+            <div class="mt-2 text-[10px] font-bold text-slate-400">Merah: nasional/Minggu · Jingga: cuti bersama · Ungu: libur pabrik · Titik hijau: ada output</div>
+            <button type="button" data-close class="mt-2 w-full py-2 rounded-xl bg-slate-100 text-xs font-extrabold">Tutup</button>`;
         };
-        const load = async () => {
-          myId = (await sb.auth.getSession()).data.session?.user.id;
-          const res = await sb.from('pcc_delays').select('*').eq('deleted', false).gte('work_date', q('[data-from]').value).lte('work_date', q('[data-to]').value)
-            .order('work_date', { ascending: false }).order('at_time', { ascending: false }).range(0, 999);
-          if (res.error) return say('Gagal memuat. Pastikan delay.sql sudah dijalankan dan internet tersambung.');
-          rows = res.data;
-          draw();
-        };
-        const reset = () => { form.reset(); f.id.value = ''; q('[data-save]').textContent = 'Catat Delay'; };
-        ['[data-from]', '[data-to]'].forEach(x => q(x).addEventListener('change', load));
-        ['[data-line]', '[data-cat]'].forEach(x => q(x).addEventListener('change', draw));
-        form.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          q('[data-save]').disabled = true;
-          const row = { work_date: f.date.value, at_time: f.time.value, line: f.line.value, style: f.style.value.trim(), process: f.process.value.trim(),
-            category: f.category.value, minutes: Math.round(Number(f.minutes.value)), description: f.description.value.trim(), updated_at: new Date().toISOString() };
-          const res = f.id.value
-            ? await sb.from('pcc_delays').update(row).eq('id', f.id.value).select()
-            : await sb.from('pcc_delays').insert({ ...row, recorded_by: currentUser.name }).select();
-          q('[data-save]').disabled = false;
-          if (res.error || !res.data.length) return say('Tidak tersimpan. Cek koneksi atau hak akses line ini.');
-          reset(); say('Delay tersimpan.'); load();
-        });
-        const table = () => [['Tanggal', 'Jam', 'Line', 'Style', 'Proses', 'Kategori', 'Menit', 'Keterangan', 'Dicatat oleh'],
-          ...shown.map(r => [r.work_date, r.at_time.slice(0, 5), r.line, r.style || '', r.process, r.category, r.minutes, r.description || '', r.recorded_by || ''])];
         root.addEventListener('click', async (e) => {
-          if (e.target.closest('[data-close]')) return root.remove();
-          const edit = rows.find(r => r.id === e.target.closest('[data-edit]')?.dataset.edit);
-          if (edit) {
-            f.id.value = edit.id; f.date.value = edit.work_date; f.time.value = edit.at_time.slice(0, 5);
-            if (![...f.line.options].some(o => o.value === edit.line)) f.line.add(new Option(edit.line));
-            f.line.value = edit.line; f.style.value = edit.style || ''; f.process.value = edit.process; f.category.value = edit.category;
-            f.minutes.value = edit.minutes; f.description.value = edit.description || '';
-            q('[data-save]').textContent = 'Simpan Perubahan';
-            root.scrollTop = 0;
+          if (e.target === root || e.target.closest('[data-close]')) return root.remove();
+          const step = e.target.closest('[data-month]')?.dataset.month;
+          if (step) { const x = new Date(month + '-15T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + Number(step)); month = x.toISOString().slice(0, 7); }
+          const day = e.target.closest('[data-day]')?.dataset.day;
+          if (day) { picked = day; message = ''; }
+          if (e.target.closest('[data-view]')) {
+            root.remove();
+            setRangeMode(false);
+            $('dashDatePicker').value = picked;
+            $('dashDatePicker').dispatchEvent(new Event('change', { bubbles: true }));
+            return;
           }
-          const del = e.target.closest('[data-del]')?.dataset.del;
-          if (del && confirm('Hapus catatan delay ini?')) {
-            const res = await sb.from('pcc_delays').update({ deleted: true, updated_at: new Date().toISOString() }).eq('id', del).select();
-            if (res.error || !res.data.length) say('Tidak bisa menghapus.'); else load();
+          const kind = e.target.closest('[data-set]')?.dataset.set;
+          if (kind) {
+            const name = box.querySelector('[data-name]').value.trim();
+            const res = kind === 'reset'
+              ? await sb.from('pcc_holidays').delete().eq('date', picked)
+              : await sb.from('pcc_holidays').upsert({ date: picked, kind, name });
+            if (res.error) message = 'Tidak tersimpan. Pastikan kalender.sql sudah dijalankan dan internet tersambung.';
+            else {
+              if (kind === 'reset') delete holidayRows[picked]; else holidayRows[picked] = { kind, name };
+              localStorage.setItem('pcc_holidays', JSON.stringify(holidayRows));
+              message = '';
+              renderAll();
+            }
           }
-          if (e.target.closest('[data-csv]')) {
-            // Awalan ' mencegah teks dibaca sebagai rumus oleh Excel
-            const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob(['\ufeff' + table().map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-            a.download = `delay-${q('[data-from]').value}-${q('[data-to]').value}.csv`;
-            a.click();
-          }
-          if (e.target.closest('[data-pdf]')) {
-            if (!window.jspdf) return say('Perlu internet untuk membuat PDF.');
-            const doc = new window.jspdf.jsPDF({ orientation: 'landscape' });
-            doc.text(`IE Delay ${q('[data-from]').value} s.d. ${q('[data-to]').value}`, 14, 14);
-            const [head, ...body] = table();
-            doc.autoTable({ head: [head], body, startY: 20, styles: { fontSize: 8 } });
-            doc.save(`delay-${q('[data-from]').value}-${q('[data-to]').value}.pdf`);
-          }
+          if (step || day || kind) draw();
         });
-        load();
+        draw();
+        loadHolidays().then(() => root.isConnected && draw());
       }
-      if (CLOUD) {
-        $('dashBar').lastElementChild.insertAdjacentHTML('beforebegin', '<button type="button" id="btnDelay" class="px-4 py-2 rounded-full bg-[#AD570D] text-white text-xs font-extrabold">IE Delay</button>');
-        $('btnDelay').addEventListener('click', openDelayTracker);
-      }
+      $('btnDashExport').parentElement.insertAdjacentHTML('beforebegin', '<button type="button" id="btnCalendar" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold bg-white border border-slate-200 text-[#0c2d57] shadow-sm">📅 Kalender</button>');
+      $('btnCalendar').addEventListener('click', openCalendar);
 
       function showCloudLogin() {
         const key = (k, cls) => `<button type="button" data-key="${k}" class="py-3.5 rounded-2xl font-black text-lg ${cls || 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">${k}</button>`;
@@ -1651,6 +1637,7 @@
       const SHIFT_SIANG_START = 15; // jam mulai shift siang
       const shiftOffset = (line) => line?.shift === 'siang' ? SHIFT_SIANG_START - 7 : 0;
       function lineStatus(actual, target, variance) {
+        if (isOff(activeDate)) return { text: 'Libur', cls: 'bg-slate-100 text-slate-600' };
         if (target > 0 && actual >= target) return { text: 'Complete', cls: 'bg-emerald-100 text-emerald-700' };
         if (variance < 0) return { text: 'Attention', cls: 'bg-rose-100 text-rose-700' };
         return { text: 'On Progress', cls: 'bg-sky-100 text-sky-700' };
@@ -1738,13 +1725,13 @@
       function getPeriodDateKeys(period) {
         if (period === 'weekly') {
           return Object.keys(recordsByDate)
-            .filter(k => k <= activeDate && k >= shiftDateKey(activeDate, -6))
+            .filter(k => k <= activeDate && k >= shiftDateKey(activeDate, -6) && !isOff(k))
             .sort();
         }
         if (period === 'monthly') {
           const prefix = activeDate.slice(0, 7);
           return Object.keys(recordsByDate)
-            .filter(k => k.startsWith(prefix) && k <= activeDate)
+            .filter(k => k.startsWith(prefix) && k <= activeDate && !isOff(k))
             .sort();
         }
         return [activeDate];
@@ -2181,6 +2168,7 @@
 
       // Jam (nomor kolom input) yang sudah lewat tapi belum diisi
       function missingHours(l) {
+        if (isOff(activeDate)) return [];
         const wh = Math.floor(Number(l.wh) || 8);
         let done = wh;
         if (activeDate === getTodayKey()) {
@@ -2757,15 +2745,16 @@
         }
         const statusBadge = $('dashDateStatusBadge');
         if (statusBadge) {
-          statusBadge.classList.toggle('hidden', isToday);
-          statusBadge.textContent = isToday ? '' : `Arsip · ${formatDateReadable(activeDate)}`;
+          const off = holidayOf(activeDate);
+          statusBadge.classList.toggle('hidden', isToday && !off);
+          statusBadge.textContent = off ? `Libur · ${off.name}` : isToday ? '' : `Arsip · ${formatDateReadable(activeDate)}`;
         }
 
         const totalPlan = lines.reduce((s, l) => s + (Number(l.target) || 0), 0);
         const totalActual = lines.reduce((s, l) => s + calcLineMetrics(l, activeHr).actual, 0);
         const totalCommit = lines.reduce((s, l) => s + (Number(l.commit) || 0), 0);
         const totalGoal = lines.reduce((s, l) => s + goalOf(l), 0);
-        const gap = Math.max(0, totalGoal - totalActual);
+        const gap = isOff(activeDate) ? 0 : Math.max(0, totalGoal - totalActual);
         const ach = lines.reduce((s, l) => s + goalOf(l), 0) > 0 ? Math.round((totalActual / lines.reduce((s, l) => s + goalOf(l), 0)) * 100) : 0;
         const avgEffTop = calcOverallEfficiency(lines, activeHr);
 
@@ -2897,7 +2886,7 @@
             if (eff < 80) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
 
             // Satu "wajah" kartu; line A/B masing-masing punya wajah sendiri yang bisa digeser
-            const levelOf = (act, tgt, day) => { const p = tgt > 0 ? Math.round(act / tgt * 100) : 0; if (!(tgt > 0) && !(day > 0 && act >= day)) return ['swait', day > 0 ? 'Belum Mulai' : 'Belum Ada Forecast']; return !tgt || p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
+            const levelOf = (act, tgt, day) => { if (isOff(activeDate)) return ['swait', 'Libur']; const p = tgt > 0 ? Math.round(act / tgt * 100) : 0; if (!(tgt > 0) && !(day > 0 && act >= day)) return ['swait', day > 0 ? 'Belum Mulai' : 'Belum Ada Forecast']; return !tgt || p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
             const face = (lines, countKey) => {
               let act = 0, tgt = 0, day = 0, mp = 0, prod = 0, avail = 0, wh = 0, hr = 1;
               lines.forEach(l => { const m = calcLineMetrics(l, activeHr); act += m.actual; tgt += m.presentTarget; day += goalOf(l); mp += Number(l.mp) || 0; prod += m.producedMins; avail += m.availableMins; wh = Math.max(wh, m.wh); hr = Math.max(hr, m.hr); });
@@ -3850,8 +3839,7 @@
         else if ('type' in d) { lineType = d.type; renderDashboard(); }
         else if (d.fb === 'single' || d.fb === 'range') { setRangeMode(d.fb === 'range'); renderDashboard(); }
         else {
-          const x = new Date(activeDate + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + (d.fb === 'next' ? 1 : -1));
-          const input = $('dashDatePicker'); input.value = x.toISOString().slice(0, 10);
+          const input = $('dashDatePicker'); input.value = stepWorkday(activeDate, d.fb === 'next' ? 1 : -1);
           input.dispatchEvent(new Event('change', { bubbles: true }));
         }
         syncFloatBar();
