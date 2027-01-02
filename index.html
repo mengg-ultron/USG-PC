@@ -2640,6 +2640,40 @@
         nums.forEach(el => countTo(el, before.get(el.dataset.count || el.id) || 0));
         bars.forEach(el => fillTo(el, beforeBars.get(el.dataset.bar) || '0%'));
         document.querySelectorAll('[data-line-card]').forEach(c => cardWatch?.observe(c));
+        renderStdButton();
+      }
+
+      // Sekali klik: Target % semua line = standar (IE & Senior IE, hari ini ke depan)
+      const offStandard = () => activeDate < getTodayKey() ? [] : getActiveRecord().lines.filter(l => (Number(l.pct) || 70) !== STD_EFF);
+      function renderStdButton() {
+        let btn = $('btnStdPct');
+        if (!btn) {
+          btn = document.createElement('button'); btn.id = 'btnStdPct'; btn.type = 'button';
+          btn.className = 'px-4 py-2 rounded-full text-xs font-extrabold bg-amber-500 text-white shadow-sm';
+          btn.addEventListener('click', applyStandard);
+          $('btnCalendar').before(btn);
+        }
+        const n = ['admin', 'ie', 'senior_ie'].includes(currentUser?.role) ? offStandard().length : 0;
+        btn.hidden = !n;
+        btn.textContent = `Set ${n} line ke ${STD_EFF}%`;
+      }
+      function applyStandard() {
+        if (!['admin', 'ie', 'senior_ie'].includes(currentUser?.role)) return;
+        const plan = offStandard().map(l => ({ name: l.name, target: calcAutoDailyTarget(l.mp, l.wh, l.smv, STD_EFF), old: Number(l.target) || 0, commit: Number(l.commit) || 0 }));
+        if (!plan.length) return;
+        const sum = (f) => fmt(plan.reduce((s, x) => s + f(x), 0));
+        const committed = plan.filter(x => x.commit > 0).length;
+        if (!confirm(`Set Target % = ${STD_EFF}% untuk ${plan.length} line pada ${formatDateReadable(activeDate)}?\n\nDaily Target dihitung ulang: ${sum(x => x.old)} → ${sum(x => x.target ?? x.old)} pcs.`
+          + (committed ? `\n${committed} line punya Komitmen Output; Forecast line itu tetap mengikuti komitmen.` : ''))) return;
+        const rec = getActiveRecord(); // ambil yang terbaru, mungkin sudah diperbarui sinkron
+        plan.forEach(x => {
+          const line = rec.lines.find(l => l.name === x.name);
+          if (!line) return;
+          line.pct = STD_EFF;
+          if (x.target !== null) line.target = x.target;
+        });
+        persistState(); renderAll();
+        showToast(`${plan.length} line sekarang memakai standar ${STD_EFF}%.`);
       }
 
       function drawDashboard() {
