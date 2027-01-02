@@ -174,6 +174,35 @@
 .box{background:rgba(226,232,240,.55);border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px}
 .box small{display:block;font-size:10px;color:#64748b;font-weight:700}.box b{color:#0c2d57}
 .chip{border:1px solid #cbd5e1;border-radius:99px;padding:4px 10px;font-size:11px;font-weight:800;color:#475569}.chip.off{opacity:.35}
+.cal-field{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#0c2d57;white-space:nowrap}
+.cal-field s,.cal-legend s{width:8px;height:8px;border-radius:9px;display:inline-block}
+#floatBar .cal-field{background:#fff;padding:6px 12px}
+#tv .cal-field{background:#fff;border:1px solid #cbd5e1;border-radius:99px;padding:.6vh 1vw;font-size:1.3vw}
+#calView{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,42,.5);text-align:left}
+#calView .cal{width:100%;max-width:400px;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;background:#fff;border-radius:26px 26px 0 0;box-shadow:0 24px 60px -18px rgba(12,45,87,.55);padding-bottom:env(safe-area-inset-bottom)}
+@media (min-width:640px){#calView{align-items:center}#calView .cal{border-radius:24px}}
+#calView.float{background:transparent;display:block}
+#calView.float .cal{position:absolute;width:360px;max-height:calc(100vh - 16px);border:1px solid #e2e8f0}
+.cal-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;padding:12px;color:#fff;background:linear-gradient(135deg,#0c2d57,#1d5a9e);border-bottom:3px solid #d69e0b}
+.cal-head div{flex:1;text-align:center;line-height:1.25}.cal-head b{display:block;font-size:16px;font-weight:900}.cal-head small{font-size:11px;font-weight:700;color:#cfe0f5}
+.cal-head button{width:34px;height:34px;border-radius:99px;background:rgba(255,255,255,.16);font-weight:900;font-size:16px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:10px 12px;text-align:center}
+.cal-grid i{font-style:normal;font-size:10px;font-weight:900;color:#94a3b8}.cal-grid i.sun{color:#dc2626}
+.cal-grid button{position:relative;height:44px;border-radius:12px;background:var(--bg,#f8fafc);color:var(--c,#0c2d57);display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid transparent;line-height:1.1}
+.cal-grid button span{font-size:14px;font-weight:900}.cal-grid button em{font-style:normal;font-size:8px;font-weight:800;text-transform:uppercase}
+.cal-grid button u{position:absolute;top:3px;right:4px;width:6px;height:6px;border-radius:9px;background:#10b981}
+.cal-grid button.out{opacity:.35}.cal-grid button.today{border-color:#d69e0b}
+.cal-grid button[aria-pressed="true"]{background:#0c2d57;color:#fff;border-color:#0c2d57}
+.cal-grid button:disabled,.cal-btn:disabled{opacity:.25;cursor:not-allowed}
+.cal-card{margin:0 12px;padding:12px;border-radius:16px;background:#f1f5f9;display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:700}
+.cal-tag{flex:none;padding:3px 9px;border-radius:99px;font-size:10px;font-weight:900;text-transform:uppercase}
+.cal-btn{width:100%;padding:9px;border-radius:12px;font-size:12px;font-weight:900}
+.cal-set{display:flex;flex-direction:column;gap:8px;border-top:1px dashed #cbd5e1;padding-top:8px}.cal-set small,.cal-list small{font-size:10px;font-weight:900;text-transform:uppercase;color:#64748b}
+.cal-set input{width:100%;padding:8px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:16px;background:#fff}
+.cal-list{padding:10px 12px 4px;display:flex;flex-direction:column;gap:6px}.cal-list p{font-size:12px;color:#94a3b8;font-weight:700}
+.cal-list button{display:flex;align-items:center;gap:10px;text-align:left}.cal-list b{display:block;font-size:12px;color:#0c2d57}.cal-list em{font-style:normal;font-size:10px;font-weight:700;color:#64748b}
+.cal-num{flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px}
+.cal-legend{display:flex;flex-wrap:wrap;gap:4px 10px;padding:8px 12px 12px;font-size:10px;font-weight:800;color:#64748b}.cal-legend span{display:inline-flex;align-items:center;gap:4px}
 #floatBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:44;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;width:max-content;max-width:96vw;padding:6px;border-radius:28px;background:rgba(255,255,255,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 10px 28px -10px rgba(12,45,87,.4)}
 #floatBar[hidden]{display:none}
 #floatBar button{padding:6px 12px;border-radius:99px;font-size:12px;font-weight:800;color:#0c2d57}
@@ -384,7 +413,7 @@
           <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg></span>
           <div class="kc-t">Overall Efficiency</div>
           <div class="kc-v"><span id="kpiEfficiency" class="kpi-num">0%</span></div>
-          <div class="kc-s">Weighted Avg (Std 80%)</div>
+          <div class="kc-s">Weighted Avg (Std 75%)</div>
         </div>
         <div class="kc" style="background:linear-gradient(135deg,#155e75,#0e7f9e)">
           <span class="kc-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 20h18M5 20v-4h14v4M7 16V5h11v11M11 5v5H7"/></svg></span>
@@ -472,7 +501,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Efficiency Dashboard</h3>
-            <p id="effDashSubtitle" class="text-[11px] font-semibold text-slate-500">Weighted Average (Total Produced Mins &divide; Total Available Mins) &middot; Standard 80%</p>
+            <p id="effDashSubtitle" class="text-[11px] font-semibold text-slate-500">Weighted Average (Total Produced Mins &divide; Total Available Mins) &middot; Standard 75%</p>
           </div>
           <div class="inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200 self-start sm:self-auto">
             <button type="button" data-eff-period="daily" class="eff-period-btn px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider">Daily</button>
@@ -649,7 +678,7 @@
 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mesin Lembur</span><input id="editOtMc" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Jam Lembur</span><input id="editOtHr" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Komitmen Output / Hari</span><input id="editCommit" type="number" min="0" step="any"  class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
-<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Target %</span><input id="editPct" type="number" min="0" step="any" value="70" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Target %</span><input id="editPct" type="number" min="0" step="any" value="75" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Daily Target (PCS)</span><input id="editTarget" type="number" min="1" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Work Hours (e.g. 8,5)</span><input id="editWh" type="text" inputmode="decimal" placeholder="e.g. 8.5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
                 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mulai Jam Ke-</span><input id="editStartHr" type="text" inputmode="decimal" placeholder="e.g. 1 atau 5" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold" /></label>
@@ -799,7 +828,7 @@
 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Mesin Lembur</span><input id="setupOtMc" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Jam Lembur</span><input id="setupOtHr" type="number" min="0" step="any" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
 <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Komitmen Output / Hari</span><input id="setupCommit" type="number" min="0" step="any"  class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
-<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Target %</span><input id="setupPct" type="number" min="0" step="any" value="70" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
+<label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-400">Target %</span><input id="setupPct" type="number" min="0" step="any" value="75" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold" /></label>
 <label class="flex flex-col gap-1">
           <span class="text-[10px] font-bold uppercase text-slate-400">Daily Target (PCS)</span>
           <input id="setupTarget" type="number" min="1" class="px-3 py-2 rounded-xl border border-slate-300 font-bold" required />
@@ -900,7 +929,7 @@
             wh: Math.min(MAX_HR, Math.max(0.5, Number(l.wh) || 8)),
             shift: l.shift || 'pagi',
             commit: Number(l.commit) || 0,
-            pct: Number(l.pct) || 70,
+            pct: Number(l.pct) || STD_EFF,
             mc: Number(l.mc) || 0,
             startHr: Number(l.startHr) || 1,
             endHr: Number(l.endHr) || (Number(l.wh) || 8),
@@ -984,7 +1013,9 @@
         return Number.isFinite(num) ? num : fallback;
       }
 
-      // Automatic Daily Target = Math.round(((MP * WH * 60) / SMV) * 0.70)
+      // Standar efisiensi pabrik (%): warna, status, dashboard, kapasitas, dan Target % awal
+      const STD_EFF = 75;
+      // Automatic Daily Target = MP x WH x 60 / SMV x Target %
       function calcAutoDailyTarget(mp, wh, smv, pct) {
         const m = Number(mp);
         const h = parseDecimal(wh, NaN);
@@ -992,7 +1023,7 @@
         if (!Number.isFinite(m) || !Number.isFinite(h) || !Number.isFinite(s) || m <= 0 || h <= 0 || s <= 0) {
           return null;
         }
-        return Math.round(((m * h * 60) / s) * ((parseDecimal(pct, 70) || 70) / 100));
+        return Math.round(((m * h * 60) / s) * ((parseDecimal(pct, STD_EFF) || STD_EFF) / 100));
       }
 
       function getTodayKey() {
@@ -1415,78 +1446,145 @@
         } catch (_) {}
       }
 
-      function openCalendar() {
-        let month = activeDate.slice(0, 7), picked = activeDate;
-        document.body.insertAdjacentHTML('beforeend', '<div id="calView" style="position:fixed;inset:0;z-index:105;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:12px"><div class="bg-white rounded-3xl p-4 w-full max-w-sm overflow-y-auto" style="max-height:100%"></div></div>');
+      const CAL_TYPE = { nasional: ['#dc2626', '#fee2e2', 'Libur nasional'], minggu: ['#dc2626', '#fff1f2', 'Minggu'], cuti: ['#b45309', '#fef3c7', 'Cuti bersama'], pabrik: ['#6d28d9', '#ede9fe', 'Libur pabrik'], kerja: ['#047857', '#d1fae5', 'Diubah jadi hari kerja'] };
+      const dayInfo = (d) => holidayRows[d]?.kind === 'kerja' ? { type: 'kerja', name: holidayRows[d].name || 'Hari kerja' } : holidayOf(d);
+      const utc = (d) => new Date(d + 'T12:00:00Z');
+      const idDate = (d, o) => utc(d).toLocaleDateString('id-ID', { timeZone: 'UTC', ...o });
+
+      // opts: value, anchor, min, max, onPick(tanggal), quick (sekali ketuk langsung pilih)
+      function openCalendar(opts = {}) {
+        $('calView')?.remove();
+        let picked = opts.value || activeDate, month = picked.slice(0, 7), message = '', busy = false;
+        const onPick = opts.onPick || ((d) => { setRangeMode(false); $('dashDatePicker').value = d; $('dashDatePicker').dispatchEvent(new Event('change', { bubbles: true })); });
+        const allowed = (d) => (!opts.min || d >= opts.min) && (!opts.max || d <= opts.max);
+        document.body.insertAdjacentHTML('beforeend', '<div id="calView"><div class="cal" role="dialog" aria-modal="true" aria-label="Kalender kerja"></div></div>');
         const root = $('calView'), box = root.firstElementChild;
-        const color = { nasional: '#dc2626', minggu: '#dc2626', cuti: '#d97706', pabrik: '#7c3aed' };
-        let message = '';
+        const close = () => { root.remove(); removeEventListener('keydown', onKey, true); removeEventListener('resize', place); };
+        const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+        // Layar lebar: menempel di bawah kotak tanggal. HP: panel dari bawah layar.
+        const place = () => {
+          const a = opts.anchor?.isConnected && opts.anchor.getBoundingClientRect();
+          const float = !!a && innerWidth >= 640;
+          root.classList.toggle('float', float);
+          box.style.left = box.style.top = '';
+          if (!float) return;
+          box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, a.left + a.width / 2 - box.offsetWidth / 2)) + 'px';
+          box.style.top = Math.max(8, Math.min(innerHeight - box.offsetHeight - 8, a.bottom + 8)) + 'px';
+        };
         const draw = () => {
-          const first = new Date(month + '-01T12:00:00Z');
+          const first = utc(month + '-01');
           const count = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-          const days = Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
-          const list = days.filter(d => holidayOf(d) && holidayOf(d).type !== 'minggu');
-          const h = holidayOf(picked);
-          const nav = 'type="button" class="w-9 h-9 rounded-full bg-slate-100 font-black"';
+          const lead = (first.getUTCDay() + 6) % 7;
+          const days = Array.from({ length: Math.ceil((lead + count) / 7) * 7 }, (_, i) => shiftDateKey(month + '-01', i - lead));
+          const list = days.filter(d => d.startsWith(month) && dayInfo(d) && dayInfo(d).type !== 'minggu');
+          const workdays = days.filter(d => d.startsWith(month) && !holidayOf(d)).length;
+          const x = dayInfo(picked), today = getTodayKey();
+          const tag = (t) => `<span class="cal-tag" style="color:${CAL_TYPE[t][0]};background:${CAL_TYPE[t][1]}">${CAL_TYPE[t][2]}</span>`;
           box.innerHTML = `
-            <div class="flex justify-between items-center mb-2"><button ${nav} data-month="-1" aria-label="Bulan sebelumnya">‹</button>
-              <b class="text-[#0c2d57]">${first.toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b>
-              <button ${nav} data-month="1" aria-label="Bulan berikutnya">›</button></div>
-            <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">
-              ${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<div class="text-[10px] font-extrabold text-slate-400">${x}</div>`).join('')}
-              ${'<div></div>'.repeat((first.getUTCDay() + 6) % 7)}
+            <div class="cal-head">
+              <button type="button" data-month="-1" aria-label="Bulan sebelumnya">‹</button>
+              <div><b>${idDate(month + '-01', { month: 'long', year: 'numeric' })}</b><small>${workdays} hari kerja · ${count - workdays} libur</small></div>
+              <button type="button" data-month="1" aria-label="Bulan berikutnya">›</button>
+              <button type="button" data-close aria-label="Tutup">✕</button>
+            </div>
+            <div class="cal-grid">
+              ${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((n, i) => `<i class="${i === 6 ? 'sun' : ''}">${n}</i>`).join('')}
               ${days.map(d => {
-                const x = holidayOf(d), c = x ? color[x.type] : '';
-                return `<button type="button" data-day="${d}" title="${x ? esc(x.name) : 'Hari kerja'}" style="height:38px;border-radius:10px;font-weight:800;font-size:13px;color:${x ? c : '#0c2d57'};background:${x ? c + '1a' : '#f8fafc'};border:2px solid ${d === picked ? '#0c2d57' : d === getTodayKey() ? '#38bdf8' : 'transparent'}">${Number(d.slice(8))}${hasOutput(d) ? '<span style="display:block;width:5px;height:5px;border-radius:9px;background:#10b981;margin:auto"></span>' : ''}</button>`;
+                const y = dayInfo(d), c = y && CAL_TYPE[y.type];
+                const label = !y || y.type === 'minggu' ? '' : y.type === 'kerja' ? 'Masuk' : y.type === 'cuti' ? 'Cuti' : 'Libur';
+                return `<button type="button" data-day="${d}" ${allowed(d) ? '' : 'disabled'} title="${esc(y ? y.name : 'Hari kerja')}" aria-label="${esc(formatDateReadable(d) + (y ? ', ' + y.name : ''))}" aria-pressed="${d === picked}"
+                  class="${d.startsWith(month) ? '' : 'out'} ${d === today ? 'today' : ''}" ${c ? `style="--c:${c[0]};--bg:${c[1]}"` : ''}><span>${Number(d.slice(8))}</span><em>${label}</em>${hasOutput(d) ? '<u></u>' : ''}</button>`;
               }).join('')}
             </div>
-            <div class="mt-3 p-3 rounded-2xl bg-slate-50 text-xs font-bold text-slate-600">
-              <div class="font-black text-[#0c2d57]">${formatDateReadable(picked)}</div>
-              <div style="color:${h ? color[h.type] : '#047857'}">${h ? 'Libur: ' + esc(h.name) : 'Hari kerja'}</div>
-              <button type="button" data-view class="mt-2 w-full py-2 rounded-xl bg-[#0c2d57] text-white font-extrabold">Lihat data tanggal ini</button>
-              ${canSetHoliday() ? `<input data-name maxlength="60" placeholder="Keterangan libur" value="${esc(holidayRows[picked]?.name || '')}" class="mt-2 w-full px-3 py-2 rounded-xl border border-slate-300" />
-                <div class="flex gap-2 mt-2"><button type="button" data-set="libur" class="flex-1 py-2 rounded-xl bg-rose-600 text-white font-extrabold">Set Libur</button><button type="button" data-set="kerja" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">Set Hari Kerja</button></div>
-                ${holidayRows[picked] ? '<button type="button" data-set="reset" class="mt-2 w-full py-2 rounded-xl bg-slate-200 font-extrabold">Kembali ke kalender nasional</button>' : ''}` : ''}
-              <div role="status" class="text-rose-600 mt-1">${message}</div>
+            <div class="cal-card">
+              <div class="flex items-center justify-between gap-2"><b class="text-[#0c2d57]">${idDate(picked, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b>${x ? tag(x.type) : '<span class="cal-tag" style="color:#047857;background:#d1fae5">Hari kerja</span>'}</div>
+              ${x && x.type !== 'minggu' ? `<div class="text-slate-600">${esc(x.name)}</div>` : ''}
+              <button type="button" data-view ${allowed(picked) ? '' : 'disabled'} class="cal-btn" style="background:#0c2d57;color:#fff">Tampilkan tanggal ini</button>
+              ${canSetHoliday() && sb ? `<div class="cal-set">
+                <small>Atur hari libur (IE / Senior IE)</small>
+                <input data-name maxlength="60" placeholder="Keterangan, mis. Libur stock opname" value="${esc(holidayRows[picked]?.name || '')}" />
+                <div class="flex gap-2"><button type="button" data-set="libur" class="cal-btn" style="background:#6d28d9;color:#fff">Set Libur</button><button type="button" data-set="kerja" class="cal-btn" style="background:#047857;color:#fff">Set Hari Kerja</button></div>
+                ${holidayRows[picked] ? '<button type="button" data-set="reset" class="cal-btn" style="background:#e2e8f0;color:#0c2d57">Batalkan pengaturan</button>' : ''}
+              </div>` : ''}
+              <div role="status" class="text-rose-600">${esc(message)}</div>
             </div>
-            ${list.length ? `<div class="mt-2 text-[11px] font-bold text-slate-500">${list.map(d => `<div><span style="color:${color[holidayOf(d).type]}">${Number(d.slice(8))}</span> · ${esc(holidayOf(d).name)}</div>`).join('')}</div>` : ''}
-            <div class="mt-2 text-[10px] font-bold text-slate-400">Merah: nasional/Minggu · Jingga: cuti bersama · Ungu: libur pabrik · Titik hijau: ada output</div>
-            <button type="button" data-close class="mt-2 w-full py-2 rounded-xl bg-slate-100 text-xs font-extrabold">Tutup</button>`;
+            <div class="cal-list">
+              <small>Libur bulan ini</small>
+              ${list.length ? list.map(d => { const y = dayInfo(d); return `<button type="button" data-day="${d}"><span class="cal-num" style="color:${CAL_TYPE[y.type][0]};background:${CAL_TYPE[y.type][1]}">${Number(d.slice(8))}</span><span><b>${esc(y.name)}</b><em>${idDate(d, { weekday: 'long' })} · ${CAL_TYPE[y.type][2]}</em></span></button>`; }).join('') : '<p>Tidak ada libur selain hari Minggu.</p>'}
+            </div>
+            <div class="cal-legend">${['nasional', 'cuti', 'pabrik', 'kerja'].map(t => `<span><s style="background:${CAL_TYPE[t][0]}"></s>${t === 'nasional' ? 'Nasional/Minggu' : t === 'kerja' ? 'Dijadikan masuk' : CAL_TYPE[t][2]}</span>`).join('')}<span><s style="background:#10b981;border-radius:9px"></s>Ada output</span></div>`;
         };
+        const choose = (d) => { close(); onPick(d); };
         root.addEventListener('click', async (e) => {
-          if (e.target === root || e.target.closest('[data-close]')) return root.remove();
+          e.stopPropagation();
+          if (e.target === root || e.target.closest('[data-close]')) return close();
           const step = e.target.closest('[data-month]')?.dataset.month;
-          if (step) { const x = new Date(month + '-15T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + Number(step)); month = x.toISOString().slice(0, 7); }
+          if (step) { const m = utc(month + '-15'); m.setUTCMonth(m.getUTCMonth() + Number(step)); month = m.toISOString().slice(0, 7); }
           const day = e.target.closest('[data-day]')?.dataset.day;
-          if (day) { picked = day; message = ''; }
-          if (e.target.closest('[data-view]')) {
-            root.remove();
-            setRangeMode(false);
-            $('dashDatePicker').value = picked;
-            $('dashDatePicker').dispatchEvent(new Event('change', { bubbles: true }));
-            return;
+          if (day) {
+            if (opts.quick && !canSetHoliday() && allowed(day)) return choose(day);
+            picked = day; month = day.slice(0, 7); message = '';
           }
+          if (e.target.closest('[data-view]')) return choose(picked);
           const kind = e.target.closest('[data-set]')?.dataset.set;
-          if (kind) {
-            const name = box.querySelector('[data-name]').value.trim();
-            const res = kind === 'reset'
-              ? await sb.from('pcc_holidays').delete().eq('date', picked)
-              : await sb.from('pcc_holidays').upsert({ date: picked, kind, name });
-            if (res.error) message = 'Tidak tersimpan. Pastikan kalender.sql sudah dijalankan dan internet tersambung.';
+          if (kind && !busy && canSetHoliday()) {
+            busy = true;
+            const date = picked, name = box.querySelector('[data-name]').value.trim();
+            let error;
+            try {
+              ({ error } = kind === 'reset'
+                ? await sb.from('pcc_holidays').delete().eq('date', date)
+                : await sb.from('pcc_holidays').upsert({ date, kind, name }));
+            } catch (x) { error = x; }
+            busy = false;
+            if (error) message = 'Tidak tersimpan. Pastikan kalender.sql sudah dijalankan dan internet tersambung.';
             else {
-              if (kind === 'reset') delete holidayRows[picked]; else holidayRows[picked] = { kind, name };
+              if (kind === 'reset') delete holidayRows[date]; else holidayRows[date] = { kind, name };
               localStorage.setItem('pcc_holidays', JSON.stringify(holidayRows));
               message = '';
-              renderAll();
+              renderAll(); paintDates();
+              showToast(kind === 'libur' ? 'Hari libur disimpan.' : kind === 'kerja' ? 'Dijadikan hari kerja.' : 'Pengaturan dibatalkan.');
             }
           }
           if (step || day || kind) draw();
         });
-        draw();
-        loadHolidays().then(() => root.isConnected && draw());
+        addEventListener('keydown', onKey, true);
+        addEventListener('resize', place);
+        draw(); place();
+        loadHolidays().then(() => { if (root.isConnected && !box.contains(document.activeElement?.closest?.('input'))) { draw(); paintDates(); } });
       }
+
+      // Kotak tanggal bawaan browser diganti tombol yang membuka kalender di atas
+      const dateValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      function paintDate(input) {
+        const btn = input.dateButton, d = dateValue.get.call(input), y = d && dayInfo(d);
+        btn.innerHTML = `📅 <span>${d ? idDate(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'Pilih tanggal'}</span>${y ? `<s style="background:${CAL_TYPE[y.type][0]}" title="${esc(y.name)}"></s>` : ''}`;
+        btn.title = y ? y.name : '';
+      }
+      const dateInputs = new Set();
+      const paintDates = () => dateInputs.forEach(i => i.isConnected ? paintDate(i) : dateInputs.delete(i));
+      function useCalendar(input) {
+        if (!input || input.dateButton) return;
+        const btn = input.dateButton = document.createElement('button');
+        btn.type = 'button'; btn.className = 'cal-field';
+        btn.setAttribute('aria-label', input.getAttribute('aria-label') || 'Pilih tanggal');
+        input.hidden = true;
+        input.after(btn);
+        // Label ikut berubah saat nilai diisi oleh bagian aplikasi lain
+        Object.defineProperty(input, 'value', { configurable: true, get: () => dateValue.get.call(input), set: (v) => { dateValue.set.call(input, v); paintDate(input); } });
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openCalendar({ value: input.value || activeDate, anchor: btn, min: input.min, max: input.max, quick: true, onPick: (d) => {
+            input.value = d;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+          } });
+        });
+        dateInputs.add(input);
+        paintDate(input);
+      }
+      ['dashDatePicker', 'rangeFrom', 'rangeTo'].forEach(id => useCalendar($(id)));
       $('btnDashExport').parentElement.insertAdjacentHTML('beforebegin', '<button type="button" id="btnCalendar" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold bg-white border border-slate-200 text-[#0c2d57] shadow-sm">📅 Kalender</button>');
-      $('btnCalendar').addEventListener('click', openCalendar);
+      $('btnCalendar').addEventListener('click', () => openCalendar({ anchor: $('btnCalendar') }));
 
       function showCloudLogin() {
         const key = (k, cls) => `<button type="button" data-key="${k}" class="py-3.5 rounded-2xl font-black text-lg ${cls || 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">${k}</button>`;
@@ -2314,16 +2412,16 @@
       function tvRings(data) {
         const C = 2 * Math.PI * 30;
         const cols = data.length > 8 ? Math.ceil(data.length / 2) : Math.max(1, data.length);
-        return `<div class="tvc" style="justify-content:flex-start;gap:1vh"><small>Efficiency per line (garis pada cincin = standar 80%)</small>
+        return `<div class="tvc" style="justify-content:flex-start;gap:1vh"><small>Efficiency per line (garis pada cincin = standar ${STD_EFF}%)</small>
           <div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:.6vh .5vw">${[...data].sort((a, b) => b.eff - a.eff).map(d => `
             <div style="min-height:0;display:flex;flex-direction:column;align-items:center">
               <svg viewBox="0 0 80 80" style="flex:1;min-height:0;width:100%">
                 <circle cx="40" cy="40" r="30" fill="none" stroke="#e2e8f0" stroke-width="10"/>
-                ${d.eff > 0 ? `<circle cx="40" cy="40" r="30" fill="none" stroke="${d.eff >= 80 ? '#10b981' : '#f59e0b'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.min(100, d.eff) / 100 * C} ${C}" transform="rotate(-90 40 40)"/>` : ''}
-                <line x1="40" y1="3" x2="40" y2="17" stroke="#0c2d57" stroke-width="2" transform="rotate(288 40 40)"/>
+                ${d.eff > 0 ? `<circle cx="40" cy="40" r="30" fill="none" stroke="${d.eff >= STD_EFF ? '#10b981' : '#f59e0b'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.min(100, d.eff) / 100 * C} ${C}" transform="rotate(-90 40 40)"/>` : ''}
+                <line x1="40" y1="3" x2="40" y2="17" stroke="#0c2d57" stroke-width="2" transform="rotate(${STD_EFF * 3.6} 40 40)"/>
                 <text x="40" y="45" text-anchor="middle" font-size="15" font-weight="900" fill="#1e293b">${Math.round(d.eff)}%</text>
               </svg>
-              <b style="font-size:1vw">${d.eff >= 80 ? '✓ ' : '▼ '}${esc(d.name)}</b>
+              <b style="font-size:1vw">${d.eff >= STD_EFF ? '✓ ' : '▼ '}${esc(d.name)}</b>
             </div>`).join('')}</div></div>`;
       }
 
@@ -2441,6 +2539,7 @@
         tvDate = activeDate === getTodayKey() ? '' : activeDate;
         $('tvDate').value = activeDate;
         $('tvDate').max = getTodayKey();
+        useCalendar($('tvDate'));
         $('tvDate').addEventListener('change', (e) => {
           tvDate = e.target.value === getTodayKey() ? '' : e.target.value;
           e.target.value = tvDate || getTodayKey();
@@ -2464,7 +2563,7 @@
       $('btnTv').addEventListener('click', tvStart);
       // Fase capture supaya tombol tetap terbaca walau fokus ada di kotak tanggal atau tombol lain
       window.addEventListener('keydown', (e) => {
-        if (!$('tv')) return;
+        if (!$('tv') || $('calView')) return;
         const next = ['ArrowRight', 'ArrowDown', 'PageDown', 'MediaTrackNext'];
         const prev = ['ArrowLeft', 'ArrowUp', 'PageUp', 'MediaTrackPrevious'];
         const pause = [' ', 'Enter', 'MediaPlayPause'];
@@ -2772,8 +2871,8 @@
         }
         $('kpiProd').textContent = productivityText(lines);
         $('kpiCommit').textContent = fmt(totalGoal);
-        // Kapasitas pada efisiensi standar 70%: MP x menit kerja / SMV
-        const capacity = lines.reduce((s, l) => s + (parseDecimal(l.smv) > 0 ? Math.round((Number(l.mp) || 0) * (Number(l.wh) || 8) * 60 * 0.7 / parseDecimal(l.smv)) : 0), 0);
+        // Kapasitas pada efisiensi standar: MP x menit kerja / SMV
+        const capacity = lines.reduce((s, l) => s + (parseDecimal(l.smv) > 0 ? Math.round((Number(l.mp) || 0) * (Number(l.wh) || 8) * 60 * (STD_EFF / 100) / parseDecimal(l.smv)) : 0), 0);
         $('kpiCapacity').textContent = `Line Capacity: ${fmt(capacity)} PCS`;
         $('kpiProdSub').textContent = `Output ÷ ${lines.reduce((s, l) => s + machineShifts(l), 0).toFixed(2)} mesin shift`;
         renderRangeKpi();
@@ -2874,16 +2973,16 @@
                   <span class="font-semibold truncate">LL: <strong class="text-slate-800">${esc(leaderName)}</strong></span>
                   <div class="text-[10px] font-bold shrink-0">
                     <span class="text-slate-400 uppercase">EFF (Total):</span>
-                    <span class="font-black tabular-nums ${eff < 80 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(eff)}</span>
+                    <span class="font-black tabular-nums ${eff < STD_EFF ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(eff)}</span>
                   </div>
                 </div>`
               : `<div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span class="font-semibold truncate">LL: <strong class="text-slate-800">${esc(leaderName)}</strong></span>
-                  <span class="font-bold tabular-nums whitespace-nowrap">MP:${totalMp} &middot; SMV:${smvText} &middot; <span class="${eff < 80 ? 'text-amber-600' : 'text-emerald-700'}">EFF:${formatEff(eff)}</span></span>
+                  <span class="font-bold tabular-nums whitespace-nowrap">MP:${totalMp} &middot; SMV:${smvText} &middot; <span class="${eff < STD_EFF ? 'text-amber-600' : 'text-emerald-700'}">EFF:${formatEff(eff)}</span></span>
                 </div>`;
 
             if (isBehind) behindList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
-            if (eff < 80) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
+            if (eff < STD_EFF) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
 
             // Satu "wajah" kartu; line A/B masing-masing punya wajah sendiri yang bisa digeser
             const levelOf = (act, tgt, day) => { if (isOff(activeDate)) return ['swait', 'Libur']; const p = tgt > 0 ? Math.round(act / tgt * 100) : 0; if (!(tgt > 0) && !(day > 0 && act >= day)) return ['swait', day > 0 ? 'Belum Mulai' : 'Belum Ada Forecast']; return !tgt || p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
@@ -2984,7 +3083,7 @@
         $('effCountBadge').textContent = lowEffList.length;
         const effEl = $('effAttentionContainer');
         effEl.innerHTML = lowEffList.length === 0
-          ? `<div class="col-span-full text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">No lines below 80% efficiency.</div>`
+          ? `<div class="col-span-full text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">No lines below ${STD_EFF}% efficiency.</div>`
           : lowEffList.map(l => `
               <div data-eff-line="${esc(l.name)}" class="cursor-pointer rounded-xl bg-amber-50/80 border border-amber-200 p-3 flex items-center justify-between hover:bg-amber-100/70 transition">
                 <div>
@@ -3034,7 +3133,7 @@
                   const actualPct = d.actual > 0 ? Math.max(2, d.actual / maxVal * 100) : 0;
                   return `
                     <button type="button" class="flex-1 min-w-0 flex flex-col items-center group rounded-xl hover:bg-sky-50 py-1 transition" data-dash-perf-line="${esc(d.name)}" title="${esc(d.name)}: ${fmt(d.actual)} / ${fmt(d.target)} PCS">
-                      <span class="px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums ${d.eff < 80 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${formatEff(d.eff)}</span>
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums ${d.eff < STD_EFF ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${formatEff(d.eff)}</span>
                       <span class="mt-1 text-[11px] font-black tabular-nums ${d.isBehind ? 'text-rose-600' : 'text-emerald-700'}">${fmt(d.actual)}</span>
                       <span class="text-[9px] font-bold tabular-nums text-slate-400">/ ${fmt(d.target)}</span>
                       <span class="relative block w-full h-44 mt-1 border-b-2 border-slate-300">
@@ -3061,7 +3160,7 @@
         });
         const effPeriodLabel = effPeriod === 'weekly' ? 'Weekly (7 Days)' : effPeriod === 'monthly' ? 'Monthly' : 'Daily';
         if ($('effDashSubtitle')) {
-          $('effDashSubtitle').textContent = `${effPeriodLabel} · Weighted Average (Total Produced Mins ÷ Total Available Mins) · Standard 80%`;
+          $('effDashSubtitle').textContent = `${effPeriodLabel} · Weighted Average (Total Produced Mins ÷ Total Available Mins) · Standard ${STD_EFF}%`;
         }
 
         const effAgg = aggregateLinesForPeriod(effPeriod);
@@ -3075,16 +3174,16 @@
         const sorted = [...effAgg].sort((a, b) => b.eff - a.eff);
         const topLine = sorted[0];
         const lowLine = sorted[sorted.length - 1];
-        const onStdCount = effAgg.filter(d => d.eff >= 80).length;
+        const onStdCount = effAgg.filter(d => d.eff >= STD_EFF).length;
 
         $('effDashKpis').innerHTML = `
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center">
             <div class="text-[10px] font-bold uppercase text-slate-400">Overall Efficiency</div>
-            <div class="text-2xl font-black tabular-nums ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(avgEff)}</div>
+            <div class="text-2xl font-black tabular-nums ${avgEff < STD_EFF ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(avgEff)}</div>
             <div class="text-[9px] font-bold text-slate-400 mt-0.5 tabular-nums">${fmt(Math.round(totalProducedMins))} / ${fmt(Math.round(totalAvailableMins))} mins</div>
           </div>
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center">
-            <div class="text-[10px] font-bold uppercase text-slate-400">Meeting 80% Std</div>
+            <div class="text-[10px] font-bold uppercase text-slate-400">Meeting ${STD_EFF}% Std</div>
             <div class="text-2xl font-black text-[#0c2d57] tabular-nums">${onStdCount} / ${effAgg.length}</div>
             <div class="text-[9px] font-bold text-slate-400 mt-0.5">${effPeriodLabel}</div>
           </div>
@@ -3108,14 +3207,14 @@
           effDashChart.innerHTML = `
             <div class="grid gap-2.5" style="grid-template-columns:repeat(auto-fill,minmax(108px,1fr))">
               ${sorted.map((d, i) => {
-                const ok = d.eff >= 80;
+                const ok = d.eff >= STD_EFF;
                 return `
                   <button type="button" data-eff-bar="${esc(d.name)}" class="rounded-2xl border ${ok ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/50'} p-2.5 flex flex-col items-center hover:shadow-md hover:-translate-y-0.5 transition">
                     <span class="w-full flex justify-between text-[10px] font-extrabold text-slate-400"><span>#${i + 1}</span><span>MP:${d.mp}</span></span>
                     <svg viewBox="0 0 80 80" class="w-20 h-20" role="img" aria-label="${esc(d.name)} efficiency ${formatEff(d.eff)}">
                       <circle cx="40" cy="40" r="30" fill="none" stroke="#e2e8f0" stroke-width="10"/>
                       ${d.eff > 0 ? `<circle cx="40" cy="40" r="30" fill="none" stroke="${ok ? '#10b981' : '#f59e0b'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.min(100, d.eff) / 100 * C} ${C}" transform="rotate(-90 40 40)"/>` : ''}
-                      <line x1="40" y1="3" x2="40" y2="17" stroke="#0c2d57" stroke-width="2" transform="rotate(288 40 40)"/>
+                      <line x1="40" y1="3" x2="40" y2="17" stroke="#0c2d57" stroke-width="2" transform="rotate(${STD_EFF * 3.6} 40 40)"/>
                       <text x="40" y="44" text-anchor="middle" font-size="13" font-weight="900" fill="#1e293b">${Math.round(d.eff)}%</text>
                     </svg>
                     <span class="text-xs font-black text-slate-800">${esc(d.name)}</span>
@@ -3123,7 +3222,7 @@
                   </button>`;
               }).join('')}
             </div>
-            <p class="text-[10px] font-bold text-slate-400 mt-2">Urut dari efisiensi tertinggi. Garis pada cincin = standar 80%.</p>
+            <p class="text-[10px] font-bold text-slate-400 mt-2">Urut dari efisiensi tertinggi. Garis pada cincin = standar ${STD_EFF}%.</p>
           `;
           effDashChart.querySelectorAll('[data-eff-bar]').forEach(el => {
             el.addEventListener('click', () => openPerfModal(el.dataset.effBar));
@@ -3411,7 +3510,7 @@
           ['editMc', line.mc || 0],
           ['editOtMc', line.otMc || 0],
           ['editOtHr', line.otHr || 0],
-          ['editPct', line.pct || 70],
+          ['editPct', line.pct || STD_EFF],
           ['editWh', line.wh],
           ['editStartHr', line.startHr ?? 1],
           ['editEndHr', line.endHr ?? line.wh ?? 8]
@@ -3640,7 +3739,7 @@
         if ($('setupWh')) $('setupWh').value = 8;
         const autoTarget = calcAutoDailyTarget(25, 8, 12);
         if ($('setupTarget')) $('setupTarget').value = autoTarget ?? 400;
-        if ($('setupPct')) $('setupPct').value = 70;
+        if ($('setupPct')) $('setupPct').value = STD_EFF;
         if ($('setupCommit')) $('setupCommit').value = '';
         ['setupMc', 'setupOtMc', 'setupOtHr'].forEach(id => { if ($(id)) $(id).value = ''; });
         const m = $('firstLoginSetupModal');
@@ -3757,7 +3856,7 @@
               </div>
               <div class="text-xs font-bold text-slate-500 -mt-2">${esc(p.rows.map(r => r.name).join(', '))}</div>
               <div class="grid grid-cols-2 gap-2">
-                ${stat(formatEff(p.eff), 'Efficiency', p.eff >= 80 ? '#047857' : '#b45309')}
+                ${stat(formatEff(p.eff), 'Efficiency', p.eff >= STD_EFF ? '#047857' : '#b45309')}
                 ${stat(p.prod === null ? '-' : p.prod.toFixed(1), 'pcs/mcshift', '#0e7490')}
                 ${stat(p.ach + '%', 'Achievement', '#0f172a')}
                 ${stat(fmt(p.mp), 'Total MP', '#0f172a')}
@@ -3825,6 +3924,7 @@
             ? `<input type="date" data-src="rangeFrom" aria-label="Dari tanggal" value="${$('rangeFrom').value}">→<input type="date" data-src="rangeTo" aria-label="Sampai tanggal" value="${$('rangeTo').value}">`
             : `<button type="button" data-fb="prev" aria-label="Tanggal sebelumnya">‹</button><input type="date" data-src="dashDatePicker" aria-label="Tanggal" value="${activeDate}"><button type="button" data-fb="next" aria-label="Tanggal berikutnya">›</button>`}</div>
           <div>${[['', 'All'], ['SPS', 'SPS'], ['Reguler', 'Reguler']].map(([v, t]) => `<button type="button" data-type="${v}" aria-pressed="${lineType === v}">${t} ${all.filter(l => !v || typeOf(l) === v).length}</button>`).join('')}</div>`;
+        el.querySelectorAll('input[type="date"]').forEach(useCalendar);
       }
       const syncFloatBar = () => { const el = $('floatBar'); if (el) el.hidden = !$('dashboardView').offsetParent || $('dashBar').getBoundingClientRect().bottom > 0; };
       addEventListener('scroll', syncFloatBar, { passive: true });
@@ -3962,7 +4062,7 @@
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Total Target</div><div class="text-lg font-black text-slate-800 tabular-nums">${fmt(totalPlan)}</div></div>
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Total Actual</div><div class="text-lg font-black text-[#0c2d57] tabular-nums">${fmt(totalAct)}</div></div>
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Achievement</div><div class="text-lg font-black text-emerald-700 tabular-nums">${ach}%</div></div>
-            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-lg font-black ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-lg font-black ${avgEff < STD_EFF ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
           `;
 
           if (!data.length) {
@@ -4023,7 +4123,7 @@
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${lineStatus(dmM.actual, goalOf(dm), dmM.variance).cls}">${lineStatus(dmM.actual, goalOf(dm), dmM.variance).text}</span>
                   </div>
                   <div class="flex flex-col gap-0.5 text-[11px] font-semibold text-slate-600">
-                    <div>MP: <strong>${dm.mp}</strong> &middot; SMV: <strong>${dm.smv}</strong> &middot; EFF: <strong class="${dmM.eff < 80 ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(dmM.eff)}</strong></div>
+                    <div>MP: <strong>${dm.mp}</strong> &middot; SMV: <strong>${dm.smv}</strong> &middot; EFF: <strong class="${dmM.eff < STD_EFF ? 'text-amber-600' : 'text-emerald-700'}">${formatEff(dmM.eff)}</strong></div>
                     <div class="text-[10px] font-bold text-[#0c2d57]">Jam: ${dmRangeTxt}</div>
                   </div>
                   <div class="flex items-baseline justify-between pt-1">
@@ -4062,7 +4162,7 @@
               <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Komitmen (A+B)</div><div class="text-base sm:text-lg font-black text-[#0c2d57] tabular-nums">${fmt(totalDailyTgt)}</div></div>
               <div class="rounded-xl bg-violet-50 border border-violet-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Prediksi (A+B)</div><div class="text-base sm:text-lg font-black text-violet-700 tabular-nums">${forecastText(dualMembers)}</div></div>
               <div class="rounded-xl ${isBehindTotal ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'} border p-2.5 text-center"><div class="text-[10px] font-bold uppercase opacity-75">Total Variance</div><div class="text-base sm:text-lg font-black tabular-nums">${isBehindTotal ? fmt(totalVar) : '+' + fmt(totalVar)}</div></div>
-              <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-base sm:text-lg font-black ${avgEff < 80 ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center"><div class="text-[10px] font-bold uppercase text-slate-400">Avg Efficiency</div><div class="text-base sm:text-lg font-black ${avgEff < STD_EFF ? 'text-amber-600' : 'text-emerald-700'} tabular-nums">${formatEff(avgEff)}</div></div>
             `;
 
             chartEl.innerHTML = `<div class="grid grid-cols-1 gap-3">${memberCards}</div>`;
@@ -4640,7 +4740,7 @@
         const parsedMp = parseInt($('editMp')?.value, 10);
         const parsedTarget = parseInt($('editTarget')?.value, 10);
         line.commit = Math.max(0, parseInt($('editCommit')?.value, 10) || 0);
-        line.pct = parseDecimal($('editPct')?.value, 70) || 70;
+        line.pct = parseDecimal($('editPct')?.value, STD_EFF) || STD_EFF;
         line.mc = Math.max(0, parseDecimal($('editMc')?.value, 0) || 0);
         line.otMc = Math.max(0, parseDecimal($('editOtMc')?.value, 0) || 0);
         line.otHr = Math.max(0, parseDecimal($('editOtHr')?.value, 0) || 0);
@@ -4867,7 +4967,7 @@
         const mp = Math.max(1, parseInt($('setupMp')?.value, 10) || 25);
         const smv = Math.max(0.1, parseDecimal($('setupSmv')?.value, 12));
         const wh = Math.min(MAX_HR, Math.max(0.5, parseDecimal($('setupWh')?.value, 8)));
-        const pct = parseDecimal($('setupPct')?.value, 70) || 70;
+        const pct = parseDecimal($('setupPct')?.value, STD_EFF) || STD_EFF;
         const commit = Math.max(0, parseInt($('setupCommit')?.value, 10) || 0);
         const fallbackTarget = calcAutoDailyTarget(mp, wh, smv, pct) ?? 400;
         const target = Math.max(1, parseInt($('setupTarget')?.value, 10) || fallbackTarget);
