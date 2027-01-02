@@ -2483,27 +2483,50 @@
 
       const countEls = () => [...$('dashboardView').querySelectorAll('.kpi-num,[data-count]')];
       const numOf = (s) => parseFloat(String(s).replace(/,/g, ''));
+      // Durasi dan lengkung gerak yang sama untuk angka dan bar, supaya bergerak serempak
+      const COUNT_MS = 1400;
+      const easeSmooth = (k) => 1 - (1 - k) ** 4;
+      const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
       function countTo(el, from) {
-        const text = el.textContent, to = numOf(text);
-        if (!Number.isFinite(to) || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const text = el._run ? el._final : el.textContent, to = numOf(text);
+        if (!Number.isFinite(to) || from === to || calmMotion()) { el._run = 0; el.textContent = text; return; }
         const dec = (text.split('.')[1] || '').replace(/\D/g, '').length, suffix = text.endsWith('%') ? '%' : '';
+        const show = (v) => v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + suffix;
         const t0 = performance.now();
-        const step = (now) => {
-          const k = Math.min(1, Math.max(0, (now - t0) / 900)), v = from + (to - from) * (1 - (1 - k) ** 3);
-          if (!el.isConnected || el._run !== t0) return;
-          el.textContent = k < 1 ? v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + suffix : text;
-          if (k < 1) requestAnimationFrame(step);
-        };
         el._run = t0;
-        el.textContent = from.toLocaleString('en-US', { maximumFractionDigits: dec }) + suffix;
+        el._final = text;
+        el.textContent = show(from);
+        const step = (now) => {
+          if (!el.isConnected || el._run !== t0) return;
+          const k = Math.min(1, Math.max(0, (now - t0) / COUNT_MS));
+          if (k < 1) { el.textContent = show(from + (to - from) * easeSmooth(k)); requestAnimationFrame(step); }
+          else { el.textContent = text; el._run = 0; }
+        };
         requestAnimationFrame(step);
+      }
+
+      const barEls = () => [...$('dashboardView').querySelectorAll('[data-bar]')];
+      function fillTo(el, from) {
+        const to = el.style.width;
+        el.getAnimations().forEach(a => a.cancel());
+        if (calmMotion() || from === to) return;
+        el.animate([{ width: from }, { width: to }], { duration: COUNT_MS, easing: 'cubic-bezier(.25,1,.5,1)' });
+      }
+
+      // Kembali ke Main Dashboard: angka dan bar mengisi lagi dari nol
+      function replayDashboard() {
+        countEls().forEach(el => countTo(el, 0));
+        barEls().forEach(el => fillTo(el, '0%'));
       }
 
       function renderDashboard() {
         const before = new Map(countEls().map(el => [el.dataset.count || el.id, numOf(el.textContent)]));
-        countEls().forEach(el => el._run = 0);
+        const beforeBars = new Map(barEls().map(el => [el.dataset.bar, el.style.width]));
+        countEls().forEach(el => { if (el._run) { el.textContent = el._final; el._run = 0; } });
         drawDashboard();
         countEls().forEach(el => countTo(el, before.get(el.dataset.count || el.id) || 0));
+        barEls().forEach(el => fillTo(el, beforeBars.get(el.dataset.bar) || '0%'));
       }
 
       function drawDashboard() {
@@ -2868,10 +2891,10 @@
                 </div>
                 <div class="p-3 flex flex-col gap-2.5">
                   <div class="flex items-center justify-between gap-2">${photoOf(main, 82)}
-                    <div class="text-center"><div data-count="${esc(countKey)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(act)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(day)}<br>${pct}% · HR ${hr}</div></div>
-                    <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${diff < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl">${fmt(Math.abs(diff))}</div><div class="text-[10px]">pcs</div></div>
+                    <div class="text-center"><div data-count="${esc(countKey)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(act)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(day)}<br><span data-count="${esc(countKey)}:p">${pct}%</span> · HR ${hr}</div></div>
+                    <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${diff < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl tabular-nums" data-count="${esc(countKey)}:m">${fmt(Math.abs(diff))}</div><div class="text-[10px]">pcs</div></div>
                   </div>
-                  <div class="h-3 rounded-full bg-slate-200 overflow-hidden"><div class="h-full" style="width:${Math.min(100, pct)}%;background:var(--c)"></div></div>
+                  <div class="h-3 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full" data-bar="${esc(countKey)}" style="width:${Math.min(100, pct)}%;background:var(--c)"></div></div>
                   <div class="box">
                     <div><small>EFF</small><b>${formatEff(fEff)}</b></div><div><small>Productivity</small><b>${productivityText(lines)}</b></div><div><small>Target/Hr</small><b>${fmt(wh > 0 ? Math.round(day / wh) : 0)}</b></div>
                     <div><small>MP</small><b>${mp}</b></div><div><small>SMV</small><b>${esc(lines.map(l => l.smv).join('/'))}</b></div><div><small>Forecast</small><b>${fmt(day)}</b></div>
@@ -4211,7 +4234,7 @@
 
       // ==================== EVENT BINDINGS ====================
       document.querySelectorAll('.mode-tab').forEach(btn => {
-        btn.addEventListener('click', () => { setMode(btn.dataset.mode); setTimeout(fxFlush, 350); });
+        btn.addEventListener('click', () => { setMode(btn.dataset.mode); if (btn.dataset.mode === 'dashboard') replayDashboard(); setTimeout(fxFlush, 350); });
       });
 
       $('btnBannerBackToday')?.addEventListener('click', () => {
