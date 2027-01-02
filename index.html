@@ -219,8 +219,6 @@
 .brk.now{background:#f59e0b;color:#451a03;animation:brkPulse 1.6s ease-in-out infinite}
 @keyframes brkPulse{50%{transform:scale(1.03);box-shadow:0 0 14px rgba(245,158,11,.7)}}
 @media (prefers-reduced-motion:reduce){.brk.now{animation:none}}
-.brk-chip{padding:3px 7px;border-radius:8px;background:#f1f5f9;white-space:nowrap}
-.brk-chip.rest{background:#fef3c7;color:#92400e;border:1px dashed #f59e0b}
 .brk-gap{flex:0 0 auto;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 10px;border-radius:12px;border:2px dashed #f59e0b;background:#fffbeb;color:#92400e;font-size:10px;font-weight:800;white-space:nowrap}
 .lc-face{min-width:0;--c:#047857}.lc-face.s80{--c:#a16207}.lc-face.s70{--c:#c2410c}.lc-face.s0{--c:#be123c}
 .lc-face{min-width:0}.lc-scroll{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
@@ -1061,16 +1059,17 @@
       const MAX_HR = 15; // HR 15 = 21.00 - 22.00
 
       function normalizeHourlyArray(arr, wh) {
-        const len = Math.max(1, Math.min(MAX_HR, Math.ceil(Number(wh) || 8)));
         const src = Array.isArray(arr) ? arr : [];
+        // Output yang sudah diisi tidak pernah dibuang walau jumlah HR berkurang
+        const filled = src.reduce((n, v, i) => Number(v) > 0 ? i + 1 : n, 0);
+        const len = Math.max(1, Math.min(MAX_HR, Math.max(filled, Math.ceil(Number(wh) || 8))));
         const out = [];
         for (let i = 0; i < len; i++) out.push(Math.max(0, Math.round(Number(src[i]) || 0)));
         return out;
       }
 
       function getLineFullDayActual(line) {
-        const arr = normalizeHourlyArray(line.hourlyActuals, line.wh);
-        return arr.reduce((s, v) => s + v, 0);
+        return (Array.isArray(line.hourlyActuals) ? line.hourlyActuals : []).reduce((s, v) => s + Math.max(0, Math.round(Number(v) || 0)), 0);
       }
 
       // Helper untuk mengenali base name dari Dual-Style (A/B)
@@ -1115,18 +1114,35 @@
       }
       const endOf = (line, wh) => hhmm(endMin(line, wh));
 
-      function getHourTimeRange(hrNum, line) {
-        const br = breakOf(line);
-        let t = startOf(line), from = t;
-        for (let i = 0; i < Math.max(1, Number(hrNum) - shiftOffset(line)); i++) {
-          if (br.at != null && t >= br.at && t < br.at + br.len) t = br.at + br.len;
-          from = t; t += 60;
-          if (br.at != null && from < br.at && t > br.at) t += br.len;
+      // HR mengikuti jam dinding dari jam mulai; HR yang kena istirahat tetap selesai pada waktunya.
+      // HR yang seluruhnya istirahat dilewati.
+      function slotRanges(line) {
+        const br = breakOf(line), hours = (Math.max(1, Number(line?.startHr) || 1) - 1) + (Number(line?.wh) || 8);
+        const end = endMin(line, hours), out = [];
+        for (let t = startOf(line); t < end && out.length < MAX_HR;) {
+          if (br.at != null && br.len && br.at <= t && br.at + br.len >= t + 60) { t = br.at + br.len; continue; }
+          out.push([t, Math.min(t + 60, end)]);
+          t += 60;
         }
-        // HR terakhir berhenti di jam selesai line (mis. 7,5 jam: HR 8 hanya setengah jam)
-        const end = endMin(line, Number(line?.wh) || 8);
-        if (from < end && t > end) t = end;
-        return `${hhmm(from)} - ${hhmm(t)}`;
+        return out;
+      }
+      // Jumlah kolom HR yang diisi line ini
+      const slotHours = (line) => Math.max(1, slotRanges(line).length - (Math.max(1, Math.floor(Number(line?.startHr) || 1)) - 1));
+      // Menit kerja dalam satu HR (tanpa istirahat)
+      function slotWork(line, [from, to]) {
+        const br = breakOf(line);
+        return to - from - (br.at != null ? Math.max(0, Math.min(to, br.at + br.len) - Math.max(from, br.at)) : 0);
+      }
+      const workedUpTo = (line, n) => slotRanges(line).slice(0, Math.max(0, n)).reduce((s, r) => s + slotWork(line, r), 0) / 60;
+
+      function getHourTimeRange(hrNum, line) {
+        const ranges = slotRanges(line), i = Math.max(1, Number(hrNum) - shiftOffset(line)) - 1;
+        let r = ranges[i];
+        if (!r) { // lembur setelah jam selesai
+          const from = (ranges.length ? ranges[ranges.length - 1][1] : startOf(line)) + (i - ranges.length) * 60;
+          r = [from, from + 60];
+        }
+        return `${hhmm(r[0])} - ${hhmm(r[1])}`;
       }
 
       function getActiveRecord() {
@@ -1729,16 +1745,16 @@
         const todayKey = getTodayKey();
         const rec = recordsByDate[activeDate];
         const maxWh = (rec && Array.isArray(rec.lines) && rec.lines.length)
-          ? Math.max(8, ...rec.lines.map(l => Math.ceil(Number(l.wh) || 8)))
+          ? Math.max(8, ...rec.lines.map(l => slotRanges(l).length))
           : 8;
         // Jika tanggal yang dipilih bukan hari ini (arsip), tampilkan penuh sesuai jam kerja
         if (activeDate !== todayKey) {
           return Math.min(MAX_HR, maxWh);
         }
         const day = (rec?.lines || []).filter(l => l.shift !== 'siang').sort((a, b) => startOf(a) - startOf(b))[0];
-        const br = breakOf(day), now = new Date().getHours() * 60 + new Date().getMinutes(), from = day ? startOf(day) : 420;
-        const worked = now - from - (br.at != null ? Math.min(br.len, Math.max(0, now - br.at)) : 0);
-        return Math.min(Math.min(MAX_HR, maxWh), Math.max(1, Math.floor(worked / 60) + 1));
+        const now = new Date().getHours() * 60 + new Date().getMinutes();
+        const passed = day ? slotRanges(day).filter(r => r[0] <= now).length : Math.floor((now - 420) / 60) + 1;
+        return Math.min(Math.min(MAX_HR, maxWh), Math.max(1, passed));
       }
 
       const SHIFT_SIANG_START = 15; // jam mulai shift siang
@@ -1760,11 +1776,14 @@
         const raw = (line.hourlyActuals || []).map(v => Number(v) || 0);
         const filled = raw.reduce((n, v, i) => v > 0 ? i + 1 : n, 0);
         if (!filled) return null;
-        const actual = raw.reduce((s, v) => s + v, 0), avg = raw.slice(0, filled).reduce((s, v) => s + v, 0) / filled;
+        const actual = raw.reduce((s, v) => s + v, 0), ranges = slotRanges(line), count = slotHours(line);
+        const share = (i) => ranges[first - 1 + i] ? slotWork(line, ranges[first - 1 + i]) / 60 : 1;
+        // Rata-rata per jam kerja, sehingga HR yang terpotong istirahat tidak menurunkannya
+        const avg = actual / Math.max(0.5, Array.from({ length: filled }, (_, i) => share(i)).reduce((s, v) => s + v, 0));
         let cum = actual, total = actual;
         const hours = [];
         for (let i = filled; first + i <= MAX_HR; i++) {
-          const overtime = i >= wh, pcs = avg * (overtime ? 1 : Math.min(1, wh - i));
+          const overtime = i >= count, pcs = avg * (overtime ? 1 : share(i));
           cum += pcs;
           if (!overtime) total = cum;
           hours.push({ hr: first + i, pcs: Math.round(pcs), cum: Math.round(cum), overtime });
@@ -1789,21 +1808,23 @@
       function calcLineMetrics(line, hrOverride) {
         const wh = Math.max(0.5, Number(line.wh) || 8);
         const startHr = Math.max(1, Number(line.startHr) || 1);
-        const endHr = Number(line.endHr) || (startHr + wh - 1);
+        const endHr = startHr - 1 + slotHours(line);
         let hrLimit = hrOverride !== undefined ? hrOverride : getActiveHour();
         const siangToday = line.shift === 'siang' && activeDate === getTodayKey();
         if (siangToday) hrLimit = Math.max(0, new Date().getHours() - SHIFT_SIANG_START + 1);
-        let elapsedHr = siangToday && hrLimit === 0 ? 0 : startHr > 1
-          ? Math.max(0, Math.min(wh, Math.min(hrLimit, endHr) - startHr + 1))
-          : Math.min(wh, Math.max(0.5, Number(hrLimit) || 1));
+        const before = workedUpTo(line, startHr - 1);
+        const worked = (n) => Math.max(0, Math.min(wh, workedUpTo(line, Math.min(n, endHr)) - before));
+        let elapsedHr = siangToday && hrLimit === 0 ? 0 : startHr > 1 ? worked(hrLimit) : Math.max(0.5, worked(Math.max(1, Number(hrLimit) || 1)));
         // Jam yang sudah diisi ikut dihitung sebagai jam berjalan
-        const slots = normalizeHourlyArray(line.hourlyActuals, wh);
+        const slots = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
         const lastFilled = slots.reduce((last, v, i) => v > 0 ? i + 1 : last, 0);
-        if (startHr === 1) elapsedHr = Math.max(elapsedHr, Math.min(wh, lastFilled));
-        const hr = elapsedHr;
+        if (startHr === 1) elapsedHr = Math.max(elapsedHr, worked(lastFilled));
+        // hr = nomor HR untuk ditampilkan; hours = jam kerja yang sudah berjalan
+        const hours = elapsedHr;
+        const hr = !hours ? 0 : Math.max(lastFilled, Math.min(slotHours(line), Math.max(1, Math.floor(Number(hrLimit) || 1) - startHr + 1)));
         const exactPerHour = (goalOf(line)) / wh;
         const perHour = Math.round(exactPerHour);
-        const presentTarget = Math.min(goalOf(line), Math.round(exactPerHour * hr));
+        const presentTarget = Math.min(goalOf(line), Math.round(exactPerHour * hours));
         const actual = slots.reduce((s, v) => s + (Number(v) || 0), 0);
 
         const mp = Math.max(1, Number(line.mp) || 1);
@@ -1811,7 +1832,7 @@
         const producedMins = actual * smv;
         // Perbaikan IE: Jika sub-line mulai di tengah hari dan belum berjalan (elapsedHr = 0),
         // availableMins = 0 (kecuali jika sudah ada output yang diinput lebih awal).
-        const effHrForAvail = hr > 0 ? Math.max(0.5, hr) : (actual > 0 ? 1 : 0);
+        const effHrForAvail = hours > 0 ? Math.max(0.5, hours) : (actual > 0 ? 1 : 0);
         const availableMins = mp * effHrForAvail * 60;
         const eff = availableMins > 0 ? Math.min(150, Math.round((producedMins / availableMins) * 10000) / 100) : 0;
         const variance = actual - presentTarget;
@@ -2283,7 +2304,7 @@
           done = Math.max(0, Math.min(wh, new Date().getHours() - start));
         } else if (activeDate > getTodayKey()) done = 0;
         const off = Math.max(1, Math.floor(Number(l.startHr) || 1)) - 1;
-        const slots = normalizeHourlyArray(l.hourlyActuals, l.wh);
+        const slots = normalizeHourlyArray(l.hourlyActuals, slotHours(l));
         return slots.slice(0, done).map((v, i) => (v > 0 || l.loss?.[i]) ? 0 : off + i + 1).filter(Boolean);
       }
 
@@ -2305,8 +2326,8 @@
         const rows = [];
         Object.keys(recordsByDate).sort().filter(d => !from || !to || (d >= from && d <= to)).forEach(d => {
           recordsByDate[d].lines.forEach(l => {
-            const m = calcLineMetrics(l, Number(l.wh) || 8);
-            const hours = normalizeHourlyArray(l.hourlyActuals, l.wh);
+            const m = calcLineMetrics(l, MAX_HR);
+            const hours = normalizeHourlyArray(l.hourlyActuals, slotHours(l));
             const row = { Tanggal: d, Line: l.name, Shift: l.shift === 'siang' ? 'Siang' : 'Pagi', 'Line Leader': l.leader,
               Buyer: l.buyer, Style: l.style, MP: Number(l.mp) || 0, SMV: Number(l.smv) || 0, 'Jam Kerja': Number(l.wh) || 8,
               'Target PCS': Number(l.target) || 0, Komitmen: Number(l.commit) || 0, 'Actual PCS': m.actual, 'Efficiency %': m.eff,
@@ -2343,7 +2364,7 @@
         Object.keys(recordsByDate).filter(d => d >= from && d <= to).forEach(d => {
           recordsByDate[d].lines.filter(inView).forEach(l => {
             const perHour = (goalOf(l)) / (Number(l.wh) || 8);
-            const hours = normalizeHourlyArray(l.hourlyActuals, l.wh);
+            const hours = normalizeHourlyArray(l.hourlyActuals, slotHours(l));
             (l.loss || []).forEach((reason, i) => {
               if (!reason || i >= hours.length) return;
               const r = sum[reason] || (sum[reason] = { jam: 0, pcs: 0, lines: new Set() });
@@ -2690,35 +2711,13 @@
       // ==================== ISTIRAHAT ====================
       const clockNow = () => new Date().getHours() * 60 + new Date().getMinutes();
 
-      // Pembagian HR untuk jam mulai, jam istirahat, dan lama tertentu
-      function scheduleHtml(from, wh, at, len) {
-        const line = { startTime: hhmm(from), breakStart: at === null ? '' : hhmm(at), breakMin: len, wh };
-        const end = endMin(line, wh);
-        if (at !== null && len && (at <= from || at >= from + wh * 60)) return '<span class="text-rose-700">Jam istirahat di luar jam kerja line ini.</span>';
-        const chips = Array.from({ length: Math.min(MAX_HR, Math.ceil(wh)) }, (_, i) => {
-          const range = getHourTimeRange(i + 1, line), [a, b] = range.split(' - ').map(toMin);
-          const cut = at !== null && len > 0 && a < at && b > at;
-          const gap = at !== null && len > 0 && a === at + len;
-          return (gap ? `<span class="brk-chip rest">☕ ${hhmm(at)}-${hhmm(at + len)}</span>` : '')
-            + `<span class="brk-chip ${cut ? 'rest' : ''}">HR ${i + 1} · ${range}${cut ? ` (☕ ${hhmm(at)}-${hhmm(at + len)})` : ''}</span>`;
-        }).join('');
-        return `<div class="flex flex-wrap gap-1">${chips}</div><div class="mt-1">Selesai ${hhmm(end)}</div>`;
-      }
-      function formSchedule(form, wh) {
-        const from = toMin(form.elements.startTime?.value), at = toMin(form.elements.breakStart.value), len = Number(form.elements.breakMin.value) || 0;
-        return from === null ? '' : scheduleHtml(from, wh, at, len);
-      }
-      const previewBox = (line, cls) => `<div data-brk-preview="${Number(line.wh) || 8}" class="${cls} text-[10px] font-bold text-slate-600">${scheduleHtml(startOf(line), Number(line.wh) || 8, toMin(line.breakStart), Number(line.breakMin) || 30)}</div>`;
-      document.addEventListener('input', (e) => {
-        if (!['startTime', 'breakStart', 'breakMin'].includes(e.target.name)) return;
-        const box = e.target.form?.querySelector('[data-brk-preview]');
-        if (box) box.innerHTML = formSchedule(e.target.form, Number(box.dataset.brkPreview));
-      });
-
       // Jeda yang berdiri sendiri di antara dua HR
       function breakGap(hrNum, line) {
         const br = breakOf(line);
-        if (br.at == null || !br.len || toMin(getHourTimeRange(hrNum, line).split(' - ')[0]) !== br.at + br.len) return '';
+        if (br.at == null || !br.len) return '';
+        const ranges = slotRanges(line), i = Math.max(1, Number(hrNum) - shiftOffset(line)) - 1;
+        // Hanya jika istirahat tidak berada di dalam HR mana pun
+        if (ranges.some(r => r[0] < br.at + br.len && r[1] > br.at) || !ranges[i] || ranges[i][0] < br.at + br.len || (i && ranges[i - 1][1] > br.at)) return '';
         return `<div class="brk-gap"><b>☕</b><span>Istirahat</span><small>${hhmm(br.at)} - ${hhmm(br.at + br.len)}</small></div>`;
       }
 
@@ -2734,7 +2733,8 @@
       function breakNote(line) {
         const br = breakOf(line);
         if (br.at == null || !br.len) return '';
-        const diff = br.at - startOf(line), after = diff <= 0 ? 0 : diff % 60 ? -Math.ceil(diff / 60) : diff / 60, [state, text] = breakState(br.at, br.len, after);
+        const ranges = slotRanges(line), inside = ranges.findIndex(r => r[0] < br.at && r[1] > br.at);
+        const after = inside >= 0 ? -(inside + 1) : ranges.filter(r => r[1] <= br.at).length, [state, text] = breakState(br.at, br.len, after);
         return `<div role="status" class="brk ${state}" data-brk="${br.at}|${br.len}|${after}" data-brk-line="${esc(line.name)}">${text}</div>`;
       }
       const breakAnnounced = new Set();
@@ -2772,7 +2772,7 @@
           // Line yang jam kerjanya tidak melewati jam istirahat ini (mis. shift siang) tidak diubah
           if (at <= startOf(l) || at >= startOf(l) + wh * 60) { x.skip = true; return x; }
           if (wh !== x.wh) {
-            const filledPast = (l.hourlyActuals || []).some((v, i) => i >= Math.ceil(wh) && Number(v) > 0);
+            const filledPast = (l.hourlyActuals || []).some((v, i) => i >= slotHours({ ...l, wh, breakStart: hhmm(at), breakMin: len }) && Number(v) > 0);
             if (Number(l.startHr) > 1) x.note = 'line mulai di tengah hari';
             else if (filledPast) x.note = 'sudah ada output di HR yang akan hilang';
             else { x.wh = wh; x.changed = true; x.target = calcAutoDailyTarget(l.mp, wh, l.smv, l.pct) ?? x.target; }
@@ -2810,7 +2810,8 @@
           const changed = used.filter(x => x.changed);
           const oldT = changed.reduce((s, x) => s + (Number(lines.find(l => l.name === x.name).target) || 0), 0), newT = changed.reduce((s, x) => s + x.target, 0);
           const noHours = used.filter(x => x.note), skipped = plan.filter(x => x.skip);
-          out.innerHTML = `<div class="mb-1">Contoh ${esc(line.name)} (mulai ${hhmm(startOf(line))}, ${used[0].wh} jam efektif):</div>` + scheduleHtml(startOf(line), used[0].wh, at, len)
+          const end = endMin({ startTime: hhmm(startOf(line)), breakStart: hhmm(at), breakMin: len }, used[0].wh);
+          out.innerHTML = `<div>Contoh ${esc(line.name)}: ${hhmm(startOf(line))}-${hhmm(end)}, istirahat ${hhmm(at)}-${hhmm(at + len)}</div>`
             + (oldT !== newT ? `<div class="text-amber-700">Daily Target ${changed.length} line: ${fmt(oldT)} → ${fmt(newT)} pcs</div>` : '')
             + (noHours.length ? `<div class="text-rose-700">Jam kerja tidak diubah: ${esc(noHours.map(x => `${x.name} (${x.note})`).join(', '))}</div>` : '')
             + (skipped.length ? `<div class="text-rose-700">Tidak diubah, di luar jam kerjanya: ${esc(skipped.map(x => x.name).join(', '))}</div>` : '');
@@ -2827,7 +2828,7 @@
             line.breakStart = hhmm(at); line.breakMin = String(len);
             if (x.changed) {
               line.wh = x.wh; line.target = x.target; line.endHr = (Number(line.startHr) || 1) + x.wh - 1;
-              line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, x.wh);
+              line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
             }
           });
           box.remove(); selectedInputHour = null;
@@ -2986,15 +2987,16 @@
 
       // Total output dan target semua line per jam (memperhitungkan jam mulai tiap line)
       function hourlyPoints(lines, activeHr) {
-        const n = Math.max(1, ...lines.map(l => Math.max(Math.ceil(Number(l.wh) || 8), Math.ceil(Number(l.endHr) || 0))));
+        const n = Math.max(1, ...lines.map(l => Math.max(slotRanges(l).length, Math.ceil(Number(l.endHr) || 0))));
         const points = Array.from({ length: n }, (_, i) => ({ hr: i + 1, value: 0, target: 0, future: i + 1 > activeHr }));
         lines.forEach(l => {
           const offset = Math.max(1, Math.floor(Number(l.startHr) || 1)) - 1;
           const perHour = calcLineMetrics(l, activeHr).exactPerHour;
-          normalizeHourlyArray(l.hourlyActuals, l.wh).forEach((v, i) => {
+          normalizeHourlyArray(l.hourlyActuals, slotHours(l)).forEach((v, i) => {
             const p = points[offset + i];
             if (!p) return;
-            p.target += perHour;
+            const r = slotRanges(l)[offset + i];
+            p.target += perHour * (r ? slotWork(l, r) / 60 : 1);
             if (!p.future) p.value += v;
           });
         });
@@ -3008,15 +3010,17 @@
         const mc = Number(line.mc) || 0, mp = Number(line.mp) || 0, smv = parseDecimal(line.smv) || 0;
         const tgt = m.exactPerHour || 0;
         const nextHr = forecastOf(line)?.hours[0]?.hr;
-        const rows = m.slots.map((v, i) => ({ hr: first + i, v, done: v > 0 || (first + i < activeHr && first + i !== nextHr),
-          plan: tgt ? v / tgt * 100 : 0, eff: mp ? v * smv / (mp * 60) * 100 : 0, prod: mc ? v * 8 / mc : 0 }));
+        const ranges = slotRanges(line);
+        const rows = m.slots.map((v, i) => { const mins = ranges[first - 1 + i] ? slotWork(line, ranges[first - 1 + i]) : 60, t = tgt * mins / 60;
+          return { hr: first + i, v, t, done: v > 0 || (first + i < activeHr && first + i !== nextHr),
+            plan: t ? v / t * 100 : 0, eff: mp && mins ? v * smv / (mp * mins) * 100 : 0, prod: mc && mins ? v * 8 * 60 / mins / mc : 0 }; });
         const top = Math.max(tgt, ...rows.map(r => r.v), 1), maxProd = Math.max(...rows.map(r => r.prod), 1);
         const bar = (key, h, color, label, inner = '') => `<div data-s="${key}" style="width:22px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font-size:9px;font-weight:800;white-space:nowrap">${label}</span><div style="position:relative;width:100%;height:${Math.min(1, h) * 85}%;background:${color};border-radius:5px 5px 0 0">${inner}</div></div>`;
         const chips = [['t', 'Target', '#cbd5e1'], ['a', 'Total Production', '#e11d48'], ['p', '% Actual/Plan', '#4f46e5'], ['e', '% Efficiency', '#d97706'], ['q', 'Productivity', '#0891b2']];
         const pred = new Map((forecastOf(line)?.hours || []).slice(0, 1).map(x => [x.hr, x.pcs]));
         el.innerHTML = `<div class="flex flex-wrap gap-1.5 mb-3">${chips.map(([k, n, c]) => `<button type="button" class="chip" data-chip="${k}" aria-pressed="true"><span style="color:${c}">■</span> ${n}</button>`).join('')}</div>
           <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
-            ${bar('t', tgt / top, '#d5dde8', Math.round(tgt), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (tgt || 1) * 100)}%;background:${r.v >= Math.round(tgt) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
+            ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ''}
             </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span>${breakTag(r.hr, line)}</div></div>`).join('')}</div></div>`;
         el.querySelectorAll('[data-chip]').forEach(c => c.addEventListener('click', () => {
@@ -3638,14 +3642,14 @@
         $('opVarianceVal').textContent = isBehind ? fmt(m.variance) : `+${fmt(m.variance)}`;
 
         // Render Hour Selector Pills dengan rentang waktu
-        const maxHourSlot = Math.max(1, Math.min(MAX_HR, Math.ceil(Number(line.wh) || 8)));
+        const maxHourSlot = normalizeHourlyArray(line.hourlyActuals, slotHours(line)).length;
         const startHrOffset = Math.max(1, Math.floor(Number(line.startHr) || 1));
         const clockHr = line.shift === 'siang' && activeDate === getTodayKey() ? new Date().getHours() - SHIFT_SIANG_START + 1 : getActiveHour();
         const activeHrNow = Math.min(maxHourSlot, Math.max(1, clockHr - startHrOffset + 1));
         if (!selectedInputHour || selectedInputHour < 1 || selectedInputHour > maxHourSlot) {
           selectedInputHour = activeHrNow;
         }
-        const slotsArr = normalizeHourlyArray(line.hourlyActuals, line.wh);
+        const slotsArr = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
         $('opLossReason').value = line.loss?.[selectedInputHour - 1] || '';
         $('opLossReason').disabled = !currentUser;
         const selDisplayHr = startHrOffset + selectedInputHour - 1;
@@ -4166,7 +4170,6 @@
           ${Object.entries(TEAM).map(([k, n]) => f(n, k, t[k], 'text', 'maxlength="80"')).join('')}
           ${full ? `<label class="text-[10px] font-bold text-slate-500">Tipe line<select name="type" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm">${['Reguler', 'SPS'].map(v => `<option ${typeOf(line) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
           ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Jam istirahat mulai', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin || 30, 'number', 'min="0" max="120"')}${full && !inCard ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
-          ${previewBox(line, 'col-span-full')}
           <button class="col-span-full py-2 rounded-xl bg-[#0c2d57] text-white text-sm font-extrabold">Simpan</button></form>`;
         box.firstElementChild.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -4200,8 +4203,7 @@
         el.innerHTML = f('Jam mulai HR 1', 'startTime', 'time', hhmm(startOf(line)), 'required')
           + f('Jam istirahat mulai', 'breakStart', 'time', line.breakStart)
           + f('Lama (menit)', 'breakMin', 'number', line.breakMin || 30, 'min="0" max="120" style="width:90px"')
-          + '<button class="px-3 py-2 rounded-lg bg-[#0c2d57] text-white text-xs font-extrabold">Simpan jam</button>'
-          + previewBox(line, 'w-full');
+          + '<button class="px-3 py-2 rounded-lg bg-[#0c2d57] text-white text-xs font-extrabold">Simpan jam</button>';
         el.onsubmit = (e) => {
           e.preventDefault();
           const d = new FormData(el);
@@ -4816,7 +4818,7 @@
           const rec = getActiveRecord();
           const line = rec.lines.find(l => l.name === activeLineName);
           if (!line) return;
-          line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, line.wh);
+          line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
           const maxSlot = line.hourlyActuals.length;
           const targetHr = Math.min(maxSlot, Math.max(1, selectedInputHour || Math.floor(getActiveHour())));
           const activeIdx = targetHr - 1;
@@ -4956,7 +4958,7 @@
         line.startHr = Math.max(1, parsedStartHr);
         line.endHr = Math.max(line.startHr, parsedEndHr);
         line.wh = Math.min(MAX_HR, Math.max(0.5, parsedWh));
-        line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, line.wh);
+        line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
 
         if (!Array.isArray(rec.logs)) rec.logs = [];
         rec.logs.unshift({
@@ -5011,7 +5013,7 @@
         const rec = getActiveRecord();
         const line = rec.lines.find(l => l.name === activeLineName);
         if (line) {
-          line.hourlyActuals = normalizeHourlyArray([], line.wh);
+          line.hourlyActuals = normalizeHourlyArray([], slotHours(line));
           rec.logs.unshift({
             line: line.name,
             change: 'RESET TO 0',
@@ -5202,7 +5204,7 @@
           line.smv = smv;
           line.target = target;
           line.wh = wh;
-          line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, wh);
+          line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
         }
 
         if (!byAdmin) {
