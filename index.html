@@ -1550,8 +1550,8 @@ img[data-zoom]{cursor:zoom-in}
             <div class="cal-card">
               <div class="flex items-center justify-between gap-2"><b class="text-[#0c2d57]">${idDate(picked, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b>${x ? tag(x.type) : '<span class="cal-tag" style="color:#047857;background:#d1fae5">Hari kerja</span>'}</div>
               ${x && x.type !== 'minggu' ? `<div class="text-slate-600">${esc(x.name)}</div>` : ''}
-              <button type="button" data-view ${allowed(picked) ? '' : 'disabled'} class="cal-btn" style="background:#0c2d57;color:#fff">Tampilkan tanggal ini</button>
-              ${canSetHoliday() && sb ? `<div class="cal-set">
+              <button type="button" data-view ${allowed(picked) ? '' : 'disabled'} class="cal-btn" style="background:#0c2d57;color:#fff">${opts.range ? 'Set tanggal' : 'Tampilkan tanggal ini'}</button>
+              ${!opts.range && canSetHoliday() && sb ? `<div class="cal-set">
                 <small>Atur hari libur (IE / Senior IE)</small>
                 <input data-name maxlength="60" placeholder="Keterangan, mis. Libur stock opname" value="${esc(holidayRows[picked]?.name || '')}" />
                 <div class="flex gap-2"><button type="button" data-set="libur" class="cal-btn" style="background:#6d28d9;color:#fff">Set Libur</button><button type="button" data-set="kerja" class="cal-btn" style="background:#047857;color:#fff">Set Hari Kerja</button></div>
@@ -1625,7 +1625,7 @@ img[data-zoom]{cursor:zoom-in}
         Object.defineProperty(input, 'value', { configurable: true, get: () => dateValue.get.call(input), set: (v) => { dateValue.set.call(input, v); paintDate(input); } });
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          openCalendar({ value: input.value || activeDate, anchor: btn, min: input.min, max: input.max, quick: true, onPick: (d) => {
+          openCalendar({ value: input.value || activeDate, anchor: btn, min: input.min, max: input.max, quick: true, range: input.id.startsWith('range'), onPick: (d) => {
             input.value = d;
             input.dispatchEvent(new Event('change', { bubbles: true }));
           } });
