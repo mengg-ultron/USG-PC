@@ -252,6 +252,7 @@
     #modeNav,#floatBar{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(255,255,255,.96) !important}
   }
 #teamPerf{position:relative;z-index:20}
+img[data-zoom]{cursor:zoom-in}
 </style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
@@ -1767,10 +1768,10 @@
       const shiftOffset = (line) => line?.shift === 'siang' ? SHIFT_SIANG_START - 7 : 0;
       function lineStatus(actual, target, variance) {
         if (isOff(activeDate)) return { text: 'Libur', cls: 'bg-slate-100 text-slate-600' };
-        // Persen terhadap target berjalan (actual - variance), sama dengan keterangan Line Performance
-        const now = actual - variance;
-        if (!(now > 0) && !(target > 0 && actual >= target)) return { text: 'Belum Mulai', cls: 'bg-slate-100 text-slate-600' };
-        const pct = now > 0 ? Math.round(actual / now * 100) : 100;
+        // target = forecast line; belum ada output = belum mulai
+        if (!(actual > 0)) return { text: 'Belum Mulai', cls: 'bg-slate-100 text-slate-600' };
+        if (!(target > 0)) return { text: 'Belum Ada Forecast', cls: 'bg-slate-100 text-slate-600' };
+        const pct = Math.round(actual / target * 100);
         if (pct >= 100) return { text: 'Complete', cls: 'bg-emerald-100 text-emerald-700' };
         if (pct >= 80) return { text: 'Alert', cls: 'bg-yellow-100 text-yellow-800' };
         if (pct >= 70) return { text: 'Attention', cls: 'bg-orange-100 text-orange-700' };
@@ -3206,7 +3207,7 @@
             if (eff < STD_EFF) lowEffList.push({ name: groupName, buyer: primaryBuyer, style: primaryStyle, mp: totalMp, smv: smvText, m: combinedMeta });
 
             // Satu "wajah" kartu; line A/B masing-masing punya wajah sendiri yang bisa digeser
-            const levelOf = (act, tgt, day) => { if (isOff(activeDate)) return ['swait', 'Libur']; const p = tgt > 0 ? Math.round(act / tgt * 100) : 0; if (!(tgt > 0) && !(day > 0 && act >= day)) return ['swait', day > 0 ? 'Belum Mulai' : 'Belum Ada Forecast']; return !tgt || p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
+            const levelOf = (act, tgt, day) => { if (isOff(activeDate)) return ['swait', 'Libur']; if (!(act > 0)) return ['swait', 'Belum Mulai']; if (!(day > 0)) return ['swait', 'Belum Ada Forecast']; const p = Math.round(act / day * 100); return p >= 100 ? ['s100', 'Complete'] : p >= 80 ? ['s80', 'Alert'] : p >= 70 ? ['s70', 'Attention'] : ['s0', 'Critical']; };
             const face = (lines, countKey) => {
               let act = 0, tgt = 0, day = 0, mp = 0, prod = 0, avail = 0, wh = 0, hr = 1;
               lines.forEach(l => { const m = calcLineMetrics(l, activeHr); act += m.actual; tgt += m.presentTarget; day += goalOf(l); mp += Number(l.mp) || 0; prod += m.producedMins; avail += m.availableMins; wh = Math.max(wh, m.wh); hr = Math.max(hr, m.hr); });
@@ -3243,7 +3244,7 @@
             const parts = groupLines.length > 1 ? groupLines : null;
             const critical = (parts ? parts.map(l => [l]) : [groupLines]).some(ls => {
               const ms = ls.map(l => calcLineMetrics(l, activeHr));
-              return levelOf(ms.reduce((s, m) => s + m.actual, 0), ms.reduce((s, m) => s + m.presentTarget, 0))[0] === 's0';
+              return levelOf(ms.reduce((s, m) => s + m.actual, 0), ms.reduce((s, m) => s + m.presentTarget, 0), ls.reduce((s, l) => s + goalOf(l), 0))[0] === 's0';
             });
             return `
               <article data-line-card="${esc(groupName)}" class="lc glass-card ${critical ? 'crit' : ''}">
@@ -3986,9 +3987,32 @@
       // Ambil foto/tim dari hari lain jika hari ini belum diisi
       const inherit = (line, key, match) => line[key] || Object.keys(recordsByDate).sort().reverse()
         .flatMap(d => recordsByDate[d].lines || []).find(l => l[key] && l[match] === line[match])?.[key];
-      const photoOf = (l, size) => { const p = inherit(l, 'photo', 'style'); return p && p.startsWith('data:image/') ? `<img src="${esc(p)}" alt="Foto style ${esc(l.style || '')}" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:12px">` : `<div style="width:${size}px;height:${size}px;border-radius:12px" class="bg-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-500">Belum ada foto</div>`; };
+      const photoOf = (l, size) => { const p = inherit(l, 'photo', 'style'); return p && p.startsWith('data:image/') ? `<img data-zoom tabindex="0" role="button" title="Klik untuk memperbesar" src="${esc(p)}" alt="Foto style ${esc(l.style || '')}" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:12px">` : `<div style="width:${size}px;height:${size}px;border-radius:12px" class="bg-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-500">Belum ada foto</div>`; };
       const names = (v) => String(v || '').split(/[\\\/,&+]|\s+dan\s+/i).map(s => s.trim()).filter(s => s && s !== '-');
       const personLinks = (role, v) => names(v).map(n => `<button type="button" class="who" data-person="${role}" data-name="${esc(n)}">${esc(n)}</button>`).join(' / ') || '<b>-</b>';
+      // Klik foto produk: tampil besar di jendela sendiri
+      function openPhoto(img) {
+        closePhoto();
+        const box = document.createElement('div');
+        box.id = 'photoView';
+        box.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.8)';
+        box.innerHTML = '<div role="dialog" aria-modal="true" style="background:#fff;border-radius:18px;padding:10px;max-width:min(92vw,720px)"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px"><b class="text-[#0c2d57] text-sm"></b><button type="button" class="px-3 py-1 rounded-full bg-slate-100 text-xs font-extrabold">Tutup</button></div><img alt="" style="display:block;width:min(86vw,700px);max-height:75vh;object-fit:contain;border-radius:12px"></div>';
+        box.querySelector('b').textContent = img.alt;
+        box.querySelector('img').src = img.src;
+        box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('button')) closePhoto(); });
+        document.body.appendChild(box);
+        box.querySelector('button').focus();
+      }
+      const closePhoto = () => $('photoView')?.remove();
+      // Fase capture agar klik foto tidak ikut membuka detail line
+      document.addEventListener('click', (e) => {
+        const img = e.target.closest('img[data-zoom]');
+        if (img) { e.stopPropagation(); openPhoto(img); }
+      }, true);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closePhoto();
+        else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('img[data-zoom]')) { e.preventDefault(); openPhoto(e.target); }
+      });
       const teamBox = (l) => { const t = teamOf(l); return `<div class="box"><div><small>LL</small>${personLinks('ll', l.leader)}</div>${Object.entries(TEAM).map(([k, n]) => `<div><small>${n}</small>${personLinks(k, t[k])}</div>`).join('')}</div>`; };
       let person = null, lineType = '';
       // Default: line nomor 11 ke atas = SPS; bisa diubah lewat form "Edit foto, tim & jam"
@@ -4251,7 +4275,7 @@
           const d = new FormData(e.target), file = d.get('photo');
           try {
             if (file?.size) { // diperkecil agar sinkron tetap ringan
-              const img = await createImageBitmap(file), k = Math.min(1, 360 / Math.max(img.width, img.height));
+              const img = await createImageBitmap(file), k = Math.min(1, 720 / Math.max(img.width, img.height));
               const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
               c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
               line.photo = c.toDataURL('image/jpeg', 0.7);
