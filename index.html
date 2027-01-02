@@ -213,7 +213,7 @@
 .kc-i{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}.kc-i svg{width:24px;height:24px}
 .kc-t{font-size:13px;font-weight:800;padding-right:48px}.kc-v{font-size:clamp(28px,4vw,42px);font-weight:900;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}.kc-v small{font-size:13px}.kc-s{font-size:11px;font-weight:700;margin-top:4px;position:relative;z-index:1}
 #floatBar input{font-size:12px;font-weight:800;color:#0c2d57;background:#fff;border-radius:99px;padding:6px 10px}
-.brk{border-radius:12px;padding:7px 10px;font-size:11px;font-weight:800;text-align:center;background:#fef3c7;color:#92400e}
+.brk{grid-column:1/-1;border-radius:10px;padding:7px 10px;font-size:11px;font-weight:800;text-align:center;background:#fef3c7;color:#92400e}
 .brk.done{background:#f1f5f9;color:#64748b}
 .brk.soon{background:#ffedd5;color:#c2410c}
 .brk.now{background:#f59e0b;color:#451a03;animation:brkPulse 1.6s ease-in-out infinite}
@@ -1114,15 +1114,16 @@
       }
       const endOf = (line, wh) => hhmm(endMin(line, wh));
 
-      // HR mengikuti jam dinding dari jam mulai; HR yang kena istirahat tetap selesai pada waktunya.
-      // HR yang seluruhnya istirahat dilewati.
+      // Satu HR = 60 menit kerja. HR yang kena istirahat diperpanjang selama istirahat
+      // (mis. istirahat 30 menit: 12:00-13:30), lalu HR berikutnya ikut bergeser.
       function slotRanges(line) {
         const br = breakOf(line), hours = (Math.max(1, Number(line?.startHr) || 1) - 1) + (Number(line?.wh) || 8);
         const end = endMin(line, hours), out = [];
         for (let t = startOf(line); t < end && out.length < MAX_HR;) {
-          if (br.at != null && br.len && br.at <= t && br.at + br.len >= t + 60) { t = br.at + br.len; continue; }
-          out.push([t, Math.min(t + 60, end)]);
-          t += 60;
+          let to = t + 60;
+          if (br.at != null && br.len && br.at >= t && br.at < to) to += br.len;
+          out.push([t, Math.min(to, end)]);
+          t = to;
         }
         return out;
       }
@@ -1142,7 +1143,13 @@
           const from = (ranges.length ? ranges[ranges.length - 1][1] : startOf(line)) + (i - ranges.length) * 60;
           r = [from, from + 60];
         }
-        return `${hhmm(r[0])} - ${hhmm(r[1])}`;
+        let [from, to] = r;
+        const br = breakOf(line), stop = br.at + br.len;
+        if (br.at != null && br.len) {
+          if (br.at > from && br.at < to && stop >= to) to = br.at;
+          else if (br.at <= from && stop > from && stop < to) from = stop;
+        }
+        return `${hhmm(from)} - ${hhmm(to)}`;
       }
 
       function getActiveRecord() {
@@ -2714,10 +2721,9 @@
       // Jeda yang berdiri sendiri di antara dua HR
       function breakGap(hrNum, line) {
         const br = breakOf(line);
-        if (br.at == null || !br.len) return '';
-        const ranges = slotRanges(line), i = Math.max(1, Number(hrNum) - shiftOffset(line)) - 1;
-        // Hanya jika istirahat tidak berada di dalam HR mana pun
-        if (ranges.some(r => r[0] < br.at + br.len && r[1] > br.at) || !ranges[i] || ranges[i][0] < br.at + br.len || (i && ranges[i - 1][1] > br.at)) return '';
+        if (br.at == null || !br.len || Number(hrNum) - shiftOffset(line) < 2) return '';
+        const prevEnd = toMin(getHourTimeRange(hrNum - 1, line).split(' - ')[1]), start = toMin(getHourTimeRange(hrNum, line).split(' - ')[0]);
+        if (!(prevEnd <= br.at && start >= br.at + br.len)) return '';
         return `<div class="brk-gap"><b>☕</b><span>Istirahat</span><small>${hhmm(br.at)} - ${hhmm(br.at + br.len)}</small></div>`;
       }
 
@@ -2733,8 +2739,9 @@
       function breakNote(line) {
         const br = breakOf(line);
         if (br.at == null || !br.len) return '';
-        const ranges = slotRanges(line), inside = ranges.findIndex(r => r[0] < br.at && r[1] > br.at);
-        const after = inside >= 0 ? -(inside + 1) : ranges.filter(r => r[1] <= br.at).length, [state, text] = breakState(br.at, br.len, after);
+        // Negatif: istirahat di tengah HR. Positif: jeda setelah HR tersebut.
+        const ranges = slotRanges(line), stop = br.at + br.len, inside = ranges.findIndex(r => r[0] <= br.at && r[1] > stop);
+        const after = inside >= 0 ? -(inside + 1) : ranges.filter(r => r[0] < br.at).length, [state, text] = breakState(br.at, br.len, after);
         return `<div role="status" class="brk ${state}" data-brk="${br.at}|${br.len}|${after}" data-brk-line="${esc(line.name)}">${text}</div>`;
       }
       const breakAnnounced = new Set();
@@ -3019,7 +3026,7 @@
         const chips = [['t', 'Target', '#cbd5e1'], ['a', 'Total Production', '#e11d48'], ['p', '% Actual/Plan', '#4f46e5'], ['e', '% Efficiency', '#d97706'], ['q', 'Productivity', '#0891b2']];
         const pred = new Map((forecastOf(line)?.hours || []).slice(0, 1).map(x => [x.hr, x.pcs]));
         el.innerHTML = `<div class="flex flex-wrap gap-1.5 mb-3">${chips.map(([k, n, c]) => `<button type="button" class="chip" data-chip="${k}" aria-pressed="true"><span style="color:${c}">■</span> ${n}</button>`).join('')}</div>
-          <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
+          <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `${breakGap(r.hr, line)}<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
             ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ''}
             </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span>${breakTag(r.hr, line)}</div></div>`).join('')}</div></div>`;
@@ -3202,7 +3209,6 @@
                   </div>
                 </div>
                 <div class="p-3 flex flex-col gap-2.5">
-                  ${breakNote(main)}
                   <div class="flex items-center justify-between gap-2">${photoOf(main, 82)}
                     <div class="text-center"><div data-count="${esc(countKey)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(act)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(day)}<br><span data-count="${esc(countKey)}:p">${pct}%</span> · HR ${hr}</div></div>
                     <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${diff < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl tabular-nums" data-count="${esc(countKey)}:m">${fmt(Math.abs(diff))}</div><div class="text-[10px]">pcs</div></div>
@@ -3213,7 +3219,7 @@
                     <div><small>MP</small><b>${mp}</b></div><div><small>SMV</small><b>${esc(lines.map(l => l.smv).join('/'))}</b></div><div><small>Forecast</small><b>${fmt(day)}</b></div>
                   </div>
                   ${teamBox(main)}
-                  <div class="box" style="grid-template-columns:1fr auto"><b>${wh} HRS</b><b>${hhmm(startOf(main))} - ${endOf(main, wh)}${b.at != null && b.len ? ` · Break ${hhmm(b.at)}-${hhmm(b.at + b.len)}` : ''}</b></div>
+                  <div class="box" style="grid-template-columns:1fr auto"><b>${wh} HRS</b><b>${hhmm(startOf(main))} - ${endOf(main, wh)}</b>${breakNote(main)}</div>
                 </div>
               </div>`;
             };
