@@ -3109,7 +3109,7 @@ img[data-zoom]{cursor:zoom-in}
       }
 
       // Titik grafik per jam untuk satu line
-      const chartOff = new Set();
+      let chartSolo = ''; // '' = tampilkan semua
       function drawLineTrend(el, line, activeHr) {
         const m = calcLineMetrics(line, activeHr);
         const first = Math.max(1, Math.floor(Number(line.startHr) || 1));
@@ -3131,24 +3131,36 @@ img[data-zoom]{cursor:zoom-in}
             ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ['p', 'e', ...(mc ? ['q'] : [])].map(k => `<div data-s="${k}" style="flex:1 1 0;min-width:0"></div>`).join('')}
             </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr + so, line)}</span>${breakTag(r.hr + so, line)}${noteList(line).filter(n => n.hr === r.hr).map(n => `<span style="display:block;max-width:104px;margin:2px auto 0;color:#be123c;font-size:9px;font-weight:800;white-space:normal;overflow-wrap:anywhere">⚠ ${esc(n.text)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
-        const apply = () => {
-          const off = (k) => chartOff.has(k);
-          el.querySelectorAll('[data-chip]').forEach(c => { c.classList.toggle('off', off(c.dataset.chip)); c.setAttribute('aria-pressed', String(!off(c.dataset.chip))); });
+        const row = el.querySelector('[data-chip]').parentElement;
+        row.insertAdjacentHTML('afterbegin', '<button type="button" class="chip" data-chip="">Semua</button>');
+        const apply = (animate) => {
+          const solo = chartSolo;
+          el.querySelectorAll('[data-chip]').forEach(c => { const on = c.dataset.chip === solo; c.classList.toggle('off', !!solo && !on); c.setAttribute('aria-pressed', String(on)); });
           el.querySelectorAll('[data-s]').forEach(x => {
             const k = x.dataset.s;
-            if (k !== 't') { x.style.display = off(k) ? 'none' : k === 'a' ? '' : 'flex'; return; }
-            // Batang Total Production berada di dalam batang Target, jadi keduanya harus mati agar ruangnya dilepas
-            x.style.display = off('t') && (off('a') || !x.querySelector('[data-s="a"]')) ? 'none' : 'flex';
-            x.firstElementChild.style.visibility = off('t') ? 'hidden' : '';
-            x.lastElementChild.style.background = off('t') ? 'transparent' : '#d5dde8';
+            if (k === 't') {
+              x.style.display = !solo || solo === 't' || solo === 'a' ? 'flex' : 'none';
+              x.lastElementChild.style.background = solo === 'a' ? '#eef2f7' : '#d5dde8';
+            } else if (k === 'a') x.style.display = !solo || solo === 'a' ? '' : 'none';
+            else x.style.display = !solo || solo === k ? 'flex' : 'none';
+          });
+          el.querySelectorAll('[data-s="t"]').forEach(x => { x.parentElement.style.width = solo ? '68px' : '126px'; });
+          if (!animate) return;
+          el.querySelectorAll('[data-s]:not([data-s="a"])').forEach((x, n) => {
+            const b = x.lastElementChild;
+            if (!b || !x.offsetParent && x.style.display === 'none') return;
+            b.animate?.([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 650, delay: Math.min(n * 25, 500), easing: 'cubic-bezier(.2,.9,.3,1.15)', fill: 'backwards' });
+            b.style.transformOrigin = 'bottom';
+            x.firstElementChild.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 350, fill: 'backwards' });
           });
         };
         el.querySelectorAll('[data-chip]').forEach(c => c.addEventListener('click', () => {
-          const k = c.dataset.chip;
-          chartOff.has(k) ? chartOff.delete(k) : chartOff.add(k);
-          apply();
+          chartSolo = chartSolo === c.dataset.chip ? '' : c.dataset.chip;
+          apply(!matchMedia('(prefers-reduced-motion: reduce)').matches);
         }));
-        apply(); // pilihan tetap berlaku setelah grafik diperbarui
+        const fresh = el.dataset.anim !== line.name; // animasi saat grafik baru dibuka, bukan tiap data diperbarui
+        el.dataset.anim = line.name;
+        apply(fresh && !matchMedia('(prefers-reduced-motion: reduce)').matches);
       }
 
       function renderDashboardBase() {
@@ -4414,6 +4426,7 @@ img[data-zoom]{cursor:zoom-in}
 
       function openPerfModal(lineName = null) {
         currentPerfModalLine = lineName;
+        document.querySelectorAll('[data-anim]').forEach(x => delete x.dataset.anim);
         const modal = $('perfModal');
         if (!modal) return;
         modal.classList.remove('hidden');
