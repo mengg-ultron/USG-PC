@@ -2930,17 +2930,9 @@
         box.querySelectorAll('[data-slice]').forEach(el => el.addEventListener('click', () => {
           donutPick = donutPick === el.dataset.slice ? null : el.dataset.slice;
           renderShareDonut();
+          // Buka jendela detail line, sama seperti saat kartu line diklik
+          if (donutPick && donutPick !== 'Lainnya') openPerfModal(donutPick);
         }));
-        // Grafik per jam untuk line yang dipilih (line A/B tampil dua-duanya)
-        const chosen = pick ? viewRecord().lines.filter(l => l.name === pick.name || getLineBaseInfo(l.name).base === pick.name) : [];
-        chosen.forEach(l => {
-          const wrap = document.createElement('div');
-          wrap.className = 'mt-3 rounded-2xl border border-slate-200 p-3';
-          wrap.style.cssText = 'contain:inline-size;width:100%';
-          wrap.innerHTML = `<div class="flex justify-between items-center gap-2 mb-2"><b class="text-sm font-black text-[#0c2d57]">${esc(l.name)} · Grafik per jam</b><span class="text-[10px] font-bold text-slate-400">geser ⇆</span></div><div></div>`;
-          box.appendChild(wrap);
-          drawLineTrend(wrap.lastElementChild, l, getActiveHour());
-        });
       }
 
       // Grafik area output vs target per jam (dipakai di dashboard dan popup line)
