@@ -1103,7 +1103,7 @@
         if (br.at == null || !br.len) return '';
         const [from, to] = getHourTimeRange(hrNum, line).split(' - ').map(toMin);
         if (!(from < br.at + br.len && to > br.at)) return '';
-        return `<span style="display:block;margin-top:2px;padding:1px 6px;border-radius:99px;background:#fef3c7;color:#92400e;font-size:9px;font-weight:800;white-space:nowrap">☕ Istirahat ${hhmm(br.at)}-${hhmm(br.at + br.len)}</span>`;
+        return `<span title="Termasuk istirahat ${hhmm(br.at)}-${hhmm(br.at + br.len)}" style="display:block;margin-top:2px;padding:1px 6px;border-radius:99px;background:#fef3c7;color:#92400e;font-size:9px;font-weight:800;white-space:nowrap">☕ +${br.len} mnt</span>`;
       }
 
       // Jam selesai = jam mulai + jam kerja efektif + istirahat (07:00 + 7,5 jam + 30 menit = 15:00)
@@ -1148,11 +1148,6 @@
           r = [from, from + 60];
         }
         let [from, to] = r;
-        const br = breakOf(line), stop = br.at + br.len;
-        if (br.at != null && br.len) {
-          if (br.at > from && br.at < to && stop >= to) to = br.at;
-          else if (br.at <= from && stop > from && stop < to) from = stop;
-        }
         return `${hhmm(from)} - ${hhmm(to)}`;
       }
 
@@ -2722,15 +2717,6 @@
       // ==================== ISTIRAHAT ====================
       const clockNow = () => new Date().getHours() * 60 + new Date().getMinutes();
 
-      // Jeda yang berdiri sendiri di antara dua HR
-      function breakGap(hrNum, line) {
-        const br = breakOf(line);
-        if (br.at == null || !br.len || Number(hrNum) - shiftOffset(line) < 2) return '';
-        const prevEnd = toMin(getHourTimeRange(hrNum - 1, line).split(' - ')[1]), start = toMin(getHourTimeRange(hrNum, line).split(' - ')[0]);
-        if (!(prevEnd <= br.at && start >= br.at + br.len)) return '';
-        return `<div class="brk-gap"><b>☕</b><span>Istirahat</span><small>${hhmm(br.at)} - ${hhmm(br.at + br.len)}</small></div>`;
-      }
-
       function breakState(at, len, after) {
         const range = `${hhmm(at)}-${hhmm(at + len)}`, place = after > 0 ? ` setelah HR ${after}` : after < 0 ? ` di HR ${-after}` : '';
         if (activeDate !== getTodayKey() || isOff(activeDate)) return ['plan', `☕ Istirahat${place} · ${range}`];
@@ -2939,12 +2925,22 @@
           ${parts.length ? `<div class="grid grid-cols-2 gap-x-2 gap-y-1 mt-3">${parts.map(p => `
               <button type="button" data-slice="${esc(p.name)}" aria-pressed="${pick === p}" class="flex items-center gap-1.5 px-1.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 min-w-0 ${pick === p ? 'bg-slate-100' : 'hover:bg-slate-50'}"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span><span class="truncate">${esc(p.name)}</span><span class="ml-auto tabular-nums text-slate-800">${Math.round(p.value / total * 100)}%</span></button>`).join('')}</div>
               ${pick?.name === 'Lainnya' ? `<div class="mt-2 rounded-xl bg-slate-50 border border-slate-200 p-2 grid grid-cols-2 gap-x-3 gap-y-1">${sorted.slice(6).map(d => `<div class="flex justify-between gap-2 text-[11px] font-bold text-slate-600"><span>${esc(d.name)}</span><span class="tabular-nums text-slate-800">${fmt(d.actual)} PCS</span></div>`).join('')}</div>` : ''}
-              <p class="text-center text-[10px] font-bold text-slate-400 mt-2">Pencet warna atau nama line untuk melihat jumlah PCS.</p>`
+              <p class="text-center text-[10px] font-bold text-slate-400 mt-2">Pencet warna atau nama line untuk melihat jumlah PCS dan grafiknya.</p>`
             : '<p class="text-center text-xs font-bold text-slate-400 mt-3">Belum ada output. Grafik terisi setelah data diinput.</p>'}`;
         box.querySelectorAll('[data-slice]').forEach(el => el.addEventListener('click', () => {
           donutPick = donutPick === el.dataset.slice ? null : el.dataset.slice;
           renderShareDonut();
         }));
+        // Grafik per jam untuk line yang dipilih (line A/B tampil dua-duanya)
+        const chosen = pick ? viewRecord().lines.filter(l => l.name === pick.name || getLineBaseInfo(l.name).base === pick.name) : [];
+        chosen.forEach(l => {
+          const wrap = document.createElement('div');
+          wrap.className = 'mt-3 rounded-2xl border border-slate-200 p-3';
+          wrap.style.cssText = 'contain:inline-size;width:100%';
+          wrap.innerHTML = `<div class="flex justify-between items-center gap-2 mb-2"><b class="text-sm font-black text-[#0c2d57]">${esc(l.name)} · Grafik per jam</b><span class="text-[10px] font-bold text-slate-400">geser ⇆</span></div><div></div>`;
+          box.appendChild(wrap);
+          drawLineTrend(wrap.lastElementChild, l, getActiveHour());
+        });
       }
 
       // Grafik area output vs target per jam (dipakai di dashboard dan popup line)
@@ -3032,7 +3028,7 @@
         const pred = new Map((forecastOf(line)?.hours || []).slice(0, 1).map(x => [x.hr, x.pcs]));
         const so = shiftOffset(line);
         el.innerHTML = `<div class="flex flex-wrap gap-1.5 mb-3">${chips.map(([k, n, c]) => `<button type="button" class="chip" data-chip="${k}" aria-pressed="true"><span style="color:${c}">■</span> ${n}</button>`).join('')}</div>
-          <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `${breakGap(r.hr + so, line)}<div style="text-align:center"><div style="height:190px;width:126px;display:flex;gap:4px;align-items:flex-end">
+          <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `<div style="text-align:center"><div style="height:190px;width:126px;display:flex;gap:4px;align-items:flex-end">
             ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ''}
             </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr + so, line)}</span>${breakTag(r.hr + so, line)}${noteList(line).filter(n => n.hr === r.hr).map(n => `<span style="display:block;max-width:104px;margin:2px auto 0;color:#be123c;font-size:9px;font-weight:800;white-space:normal;overflow-wrap:anywhere">⚠ ${esc(n.text)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
@@ -3694,7 +3690,7 @@
             const val = slotsArr[idx] || 0;
             const isSel = hr === selectedInputHour;
             const isNow = hr === activeHrNow;
-            return breakGap(displayHr + shiftOffset(line), line) + `
+            return `
               <button type="button" data-input-hr="${hr}" class="px-2.5 py-1.5 rounded-xl border text-left shrink-0 transition ${
                 isSel
                   ? 'bg-[#0c2d57] border-[#0c2d57] text-white shadow-sm'
