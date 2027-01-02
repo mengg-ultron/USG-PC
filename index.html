@@ -219,6 +219,8 @@
 .brk.now{background:#f59e0b;color:#451a03;animation:brkPulse 1.6s ease-in-out infinite}
 @keyframes brkPulse{50%{transform:scale(1.03);box-shadow:0 0 14px rgba(245,158,11,.7)}}
 @media (prefers-reduced-motion:reduce){.brk.now{animation:none}}
+.brk-chip{padding:3px 7px;border-radius:8px;background:#f1f5f9;white-space:nowrap}
+.brk-chip.rest{background:#fef3c7;color:#92400e;border:1px dashed #f59e0b}
 .brk-gap{flex:0 0 auto;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 10px;border-radius:12px;border:2px dashed #f59e0b;background:#fffbeb;color:#92400e;font-size:10px;font-weight:800;white-space:nowrap}
 .lc-face{min-width:0;--c:#047857}.lc-face.s80{--c:#a16207}.lc-face.s70{--c:#c2410c}.lc-face.s0{--c:#be123c}
 .lc-face{min-width:0}.lc-scroll{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
@@ -2687,27 +2689,30 @@
 
       // ==================== ISTIRAHAT ====================
       const clockNow = () => new Date().getHours() * 60 + new Date().getMinutes();
-      const hrBefore = (at, from) => (at - from) % 60 ? null : (at - from) / 60;
 
-      function breakOptions(from, hours, current) {
-        const opts = ['<option value="">Tanpa istirahat</option>'];
-        let found = !current;
-        for (let n = 1; n < Math.ceil(hours); n++) {
-          const t = hhmm(from + n * 60), on = t === current;
-          found = found || on;
-          opts.push(`<option value="${t}" data-hr="${n}" ${on ? 'selected' : ''}>Setelah HR ${n} (${t})</option>`);
-        }
-        if (!found) opts.push(`<option value="${esc(current)}" selected>Pukul ${esc(current)}</option>`);
-        return opts.join('');
+      // Pembagian HR untuk jam mulai, jam istirahat, dan lama tertentu
+      function scheduleHtml(from, wh, at, len) {
+        const line = { startTime: hhmm(from), breakStart: at === null ? '' : hhmm(at), breakMin: len, wh };
+        const end = endMin(line, wh);
+        if (at !== null && len && (at <= from || at >= from + wh * 60)) return '<span class="text-rose-700">Jam istirahat di luar jam kerja line ini.</span>';
+        const chips = Array.from({ length: Math.min(MAX_HR, Math.ceil(wh)) }, (_, i) => {
+          const range = getHourTimeRange(i + 1, line), [a, b] = range.split(' - ').map(toMin);
+          const cut = at !== null && len > 0 && a < at && b > at;
+          const gap = at !== null && len > 0 && a === at + len;
+          return (gap ? `<span class="brk-chip rest">☕ ${hhmm(at)}-${hhmm(at + len)}</span>` : '')
+            + `<span class="brk-chip ${cut ? 'rest' : ''}">HR ${i + 1} · ${range}${cut ? ` (☕ ${hhmm(at)}-${hhmm(at + len)})` : ''}</span>`;
+        }).join('');
+        return `<div class="flex flex-wrap gap-1">${chips}</div><div class="mt-1">Selesai ${hhmm(end)}</div>`;
       }
-      const breakSelect = (line, cls) => `<select name="breakStart" data-hours="${Number(line.wh) || 8}" class="${cls}">${breakOptions(startOf(line), Number(line.wh) || 8, line.breakStart || '')}</select>`;
-      // Jam mulai diganti: pilihan "setelah HR" ikut bergeser
+      function formSchedule(form, wh) {
+        const from = toMin(form.elements.startTime?.value), at = toMin(form.elements.breakStart.value), len = Number(form.elements.breakMin.value) || 0;
+        return from === null ? '' : scheduleHtml(from, wh, at, len);
+      }
+      const previewBox = (line, cls) => `<div data-brk-preview="${Number(line.wh) || 8}" class="${cls} text-[10px] font-bold text-slate-600">${scheduleHtml(startOf(line), Number(line.wh) || 8, toMin(line.breakStart), Number(line.breakMin) || 30)}</div>`;
       document.addEventListener('input', (e) => {
-        if (e.target.name !== 'startTime') return;
-        const sel = e.target.form?.querySelector('select[name="breakStart"]'), from = toMin(e.target.value);
-        if (!sel || from === null) return;
-        const n = sel.selectedOptions[0]?.dataset.hr;
-        sel.innerHTML = breakOptions(from, Number(sel.dataset.hours), n ? hhmm(from + n * 60) : sel.value);
+        if (!['startTime', 'breakStart', 'breakMin'].includes(e.target.name)) return;
+        const box = e.target.form?.querySelector('[data-brk-preview]');
+        if (box) box.innerHTML = formSchedule(e.target.form, Number(box.dataset.brkPreview));
       });
 
       // Jeda yang berdiri sendiri di antara dua HR
@@ -2718,18 +2723,18 @@
       }
 
       function breakState(at, len, after) {
-        const range = `${hhmm(at)}-${hhmm(at + len)}`, place = after ? ` setelah HR ${after}` : '';
+        const range = `${hhmm(at)}-${hhmm(at + len)}`, place = after > 0 ? ` setelah HR ${after}` : after < 0 ? ` di HR ${-after}` : '';
         if (activeDate !== getTodayKey() || isOff(activeDate)) return ['plan', `☕ Istirahat${place} · ${range}`];
         const now = clockNow();
         if (now >= at + len) return ['done', `✓ Istirahat selesai · ${range}`];
-        if (now >= at) return ['now', `☕ SEDANG ISTIRAHAT · ${at + len - now} menit lagi (${after ? `HR ${after + 1} mulai` : 'lanjut'} ${hhmm(at + len)})`];
+        if (now >= at) return ['now', `☕ SEDANG ISTIRAHAT · ${at + len - now} menit lagi (${after > 0 ? `HR ${after + 1} mulai` : after < 0 ? `HR ${-after} lanjut` : 'lanjut'} ${hhmm(at + len)})`];
         if (at - now <= 10) return ['soon', `🔔 ${at - now} menit lagi istirahat · ${range}`];
         return ['plan', `☕ Istirahat${place} · ${range}`];
       }
       function breakNote(line) {
         const br = breakOf(line);
         if (br.at == null || !br.len) return '';
-        const after = hrBefore(br.at, startOf(line)) || 0, [state, text] = breakState(br.at, br.len, after);
+        const diff = br.at - startOf(line), after = diff <= 0 ? 0 : diff % 60 ? -Math.ceil(diff / 60) : diff / 60, [state, text] = breakState(br.at, br.len, after);
         return `<div role="status" class="brk ${state}" data-brk="${br.at}|${br.len}|${after}" data-brk-line="${esc(line.name)}">${text}</div>`;
       }
       const breakAnnounced = new Set();
@@ -2760,10 +2765,12 @@
         btn.hidden = !canSetAll() || activeDate < getTodayKey() || !getActiveRecord().lines.length;
       }
 
-      function planBreak(after, len, total) {
+      function planBreak(at, len, total) {
         return getActiveRecord().lines.map(l => {
-          const x = { name: l.name, breakStart: hhmm(startOf(l) + after * 60), wh: Number(l.wh) || 8, target: Number(l.target) || 0, changed: false, note: '' };
+          const x = { name: l.name, wh: Number(l.wh) || 8, target: Number(l.target) || 0, changed: false, skip: false, note: '' };
           const wh = total ? Math.round((total - len / 60) * 100) / 100 : x.wh;
+          // Line yang jam kerjanya tidak melewati jam istirahat ini (mis. shift siang) tidak diubah
+          if (at <= startOf(l) || at >= startOf(l) + wh * 60) { x.skip = true; return x; }
           if (wh !== x.wh) {
             const filledPast = (l.hourlyActuals || []).some((v, i) => i >= Math.ceil(wh) && Number(v) > 0);
             if (Number(l.startHr) > 1) x.note = 'line mulai di tengah hari';
@@ -2784,37 +2791,40 @@
         box.innerHTML = `<form role="dialog" aria-modal="true" aria-label="Atur istirahat" class="w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-4 flex flex-col gap-3 text-xs font-bold text-slate-600">
           <b class="text-base text-[#0c2d57]">☕ Atur istirahat semua line</b>
           <label>Total jam kerja, sudah termasuk istirahat<input name="total" inputmode="decimal" value="7,5" ${field}></label>
-          <label>Istirahat setelah HR<input name="after" type="number" min="1" max="14" value="${(b.at != null && hrBefore(b.at, startOf(first))) || 4}" required ${field}></label>
+          <label>Jam istirahat mulai<input name="at" type="time" value="${b.at != null ? hhmm(b.at) : '11:00'}" required ${field}></label>
           <label>Lama istirahat (menit)<input name="len" type="number" min="5" max="120" value="${b.len || 30}" required ${field}></label>
           <div data-preview class="rounded-xl bg-slate-100 p-3 leading-relaxed"></div>
           <div class="flex gap-2"><button type="button" data-close class="flex-1 py-2.5 rounded-xl bg-slate-100 font-extrabold">Batal</button><button class="flex-1 py-2.5 rounded-xl bg-[#0c2d57] text-white font-extrabold">Simpan semua line</button></div></form>`;
         document.body.appendChild(box);
         const form = box.firstElementChild, f = form.elements, save = form.querySelector('button:not([type])');
-        const read = () => ({ after: Math.floor(Number(f.after.value)), len: Math.round(Number(f.len.value)), total: f.total.value.trim() ? parseDecimal(f.total.value, NaN) : 0 });
+        const read = () => ({ at: toMin(f.at.value), len: Math.round(Number(f.len.value)), total: f.total.value.trim() ? parseDecimal(f.total.value, NaN) : 0 });
         const preview = () => {
-          const { after, len, total } = read();
-          const bad = !(after >= 1 && len >= 5 && len <= 120) || Number.isNaN(total) || (total && !(total - len / 60 > after && total - len / 60 <= MAX_HR));
-          save.disabled = bad; save.style.opacity = bad ? .4 : 1;
+          const { at, len, total } = read();
           const out = form.querySelector('[data-preview]');
+          let bad = at === null || !(len >= 5 && len <= 120) || Number.isNaN(total) || (total && !(total - len / 60 >= 1 && total - len / 60 <= MAX_HR));
+          const plan = bad ? [] : planBreak(at, len, total), used = plan.filter(x => !x.skip);
+          bad = bad || !used.length;
+          save.disabled = bad; save.style.opacity = bad ? .4 : 1;
           if (bad) { out.textContent = 'Periksa angkanya: istirahat harus berada di dalam jam kerja.'; return; }
-          const plan = planBreak(after, len, total), sample = plan[0], line = getActiveRecord().lines[0], from = startOf(line);
-          const at = from + after * 60, end = from + Math.round(sample.wh * 60) + len;
-          const oldT = getActiveRecord().lines.reduce((s, l) => s + (Number(l.target) || 0), 0), newT = plan.reduce((s, x) => s + x.target, 0);
-          const skipped = plan.filter(x => x.note);
-          out.innerHTML = `HR 1-${after}: ${hhmm(from)}-${hhmm(at)}<br>☕ Istirahat: ${hhmm(at)}-${hhmm(at + len)}<br>HR ${after + 1} mulai ${hhmm(at + len)}, selesai ${hhmm(end)}<br>Jam kerja efektif: ${sample.wh} jam`
-            + (oldT !== newT ? `<br><b class="text-amber-700">Daily Target ${plan.length} line: ${fmt(oldT)} → ${fmt(newT)} pcs</b>` : '')
-            + (skipped.length ? `<br><span class="text-rose-700">Jam kerja tidak diubah: ${esc(skipped.map(x => `${x.name} (${x.note})`).join(', '))}</span>` : '');
+          const lines = getActiveRecord().lines, line = lines.find(l => l.name === used[0].name);
+          const changed = used.filter(x => x.changed);
+          const oldT = changed.reduce((s, x) => s + (Number(lines.find(l => l.name === x.name).target) || 0), 0), newT = changed.reduce((s, x) => s + x.target, 0);
+          const noHours = used.filter(x => x.note), skipped = plan.filter(x => x.skip);
+          out.innerHTML = `<div class="mb-1">Contoh ${esc(line.name)} (mulai ${hhmm(startOf(line))}, ${used[0].wh} jam efektif):</div>` + scheduleHtml(startOf(line), used[0].wh, at, len)
+            + (oldT !== newT ? `<div class="text-amber-700">Daily Target ${changed.length} line: ${fmt(oldT)} → ${fmt(newT)} pcs</div>` : '')
+            + (noHours.length ? `<div class="text-rose-700">Jam kerja tidak diubah: ${esc(noHours.map(x => `${x.name} (${x.note})`).join(', '))}</div>` : '')
+            + (skipped.length ? `<div class="text-rose-700">Tidak diubah, di luar jam kerjanya: ${esc(skipped.map(x => x.name).join(', '))}</div>` : '');
         };
         form.addEventListener('input', preview);
         box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('[data-close]')) box.remove(); });
         form.addEventListener('submit', (e) => {
           e.preventDefault();
           if (!canSetAll() || save.disabled) return;
-          const { after, len, total } = read(), plan = planBreak(after, len, total), rec = getActiveRecord();
+          const { at, len, total } = read(), plan = planBreak(at, len, total).filter(x => !x.skip), rec = getActiveRecord();
           plan.forEach(x => {
             const line = rec.lines.find(l => l.name === x.name);
             if (!line) return;
-            line.breakStart = x.breakStart; line.breakMin = String(len);
+            line.breakStart = hhmm(at); line.breakMin = String(len);
             if (x.changed) {
               line.wh = x.wh; line.target = x.target; line.endHr = (Number(line.startHr) || 1) + x.wh - 1;
               line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, x.wh);
@@ -4155,7 +4165,8 @@
           <label class="col-span-full text-[10px] font-bold text-slate-500">Foto produk<input name="photo" type="file" accept="image/*" class="block text-xs"></label>
           ${Object.entries(TEAM).map(([k, n]) => f(n, k, t[k], 'text', 'maxlength="80"')).join('')}
           ${full ? `<label class="text-[10px] font-bold text-slate-500">Tipe line<select name="type" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm">${['Reguler', 'SPS'].map(v => `<option ${typeOf(line) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
-          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}<label class="text-[10px] font-bold text-slate-500">Istirahat${breakSelect(line, 'w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm')}</label>${f('Lama istirahat (menit)', 'breakMin', line.breakMin || 30, 'number', 'min="0" max="120"')}${full && !inCard ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
+          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Jam istirahat mulai', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin || 30, 'number', 'min="0" max="120"')}${full && !inCard ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
+          ${previewBox(line, 'col-span-full')}
           <button class="col-span-full py-2 rounded-xl bg-[#0c2d57] text-white text-sm font-extrabold">Simpan</button></form>`;
         box.firstElementChild.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -4187,9 +4198,10 @@
         el.dataset.sig = sig;
         const f = (label, name, type, value, more = '') => `<label class="flex flex-col text-[10px] font-bold text-slate-500">${label}<input name="${name}" type="${type}" value="${esc(value ?? '')}" ${more} class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-[#0c2d57]"></label>`;
         el.innerHTML = f('Jam mulai HR 1', 'startTime', 'time', hhmm(startOf(line)), 'required')
-          + `<label class="flex flex-col text-[10px] font-bold text-slate-500">Istirahat${breakSelect(line, 'px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-[#0c2d57]')}</label>`
+          + f('Jam istirahat mulai', 'breakStart', 'time', line.breakStart)
           + f('Lama (menit)', 'breakMin', 'number', line.breakMin || 30, 'min="0" max="120" style="width:90px"')
-          + '<button class="px-3 py-2 rounded-lg bg-[#0c2d57] text-white text-xs font-extrabold">Simpan jam</button>';
+          + '<button class="px-3 py-2 rounded-lg bg-[#0c2d57] text-white text-xs font-extrabold">Simpan jam</button>'
+          + previewBox(line, 'w-full');
         el.onsubmit = (e) => {
           e.preventDefault();
           const d = new FormData(el);
