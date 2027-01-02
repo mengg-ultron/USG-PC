@@ -213,6 +213,13 @@
 .kc-i{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}.kc-i svg{width:24px;height:24px}
 .kc-t{font-size:13px;font-weight:800;padding-right:48px}.kc-v{font-size:clamp(28px,4vw,42px);font-weight:900;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}.kc-v small{font-size:13px}.kc-s{font-size:11px;font-weight:700;margin-top:4px;position:relative;z-index:1}
 #floatBar input{font-size:12px;font-weight:800;color:#0c2d57;background:#fff;border-radius:99px;padding:6px 10px}
+.brk{border-radius:12px;padding:7px 10px;font-size:11px;font-weight:800;text-align:center;background:#fef3c7;color:#92400e}
+.brk.done{background:#f1f5f9;color:#64748b}
+.brk.soon{background:#ffedd5;color:#c2410c}
+.brk.now{background:#f59e0b;color:#451a03;animation:brkPulse 1.6s ease-in-out infinite}
+@keyframes brkPulse{50%{transform:scale(1.03);box-shadow:0 0 14px rgba(245,158,11,.7)}}
+@media (prefers-reduced-motion:reduce){.brk.now{animation:none}}
+.brk-gap{flex:0 0 auto;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 10px;border-radius:12px;border:2px dashed #f59e0b;background:#fffbeb;color:#92400e;font-size:10px;font-weight:800;white-space:nowrap}
 .lc-face{min-width:0;--c:#047857}.lc-face.s80{--c:#a16207}.lc-face.s70{--c:#c2410c}.lc-face.s0{--c:#be123c}
 .lc-face{min-width:0}.lc-scroll{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .lc-scroll::-webkit-scrollbar{display:none}.lc-scroll>.lc-face{flex:0 0 100%;scroll-snap-align:start}
@@ -1093,7 +1100,7 @@
         const br = breakOf(line);
         if (br.at == null || !br.len) return '';
         const [from, to] = getHourTimeRange(hrNum, line).split(' - ').map(toMin);
-        if (!(from <= br.at + br.len && to > br.at)) return '';
+        if (!(from < br.at + br.len && to > br.at)) return '';
         return `<span style="display:block;margin-top:2px;padding:1px 6px;border-radius:99px;background:#fef3c7;color:#92400e;font-size:9px;font-weight:800;white-space:nowrap">☕ Istirahat ${hhmm(br.at)}-${hhmm(br.at + br.len)}</span>`;
       }
 
@@ -2641,6 +2648,8 @@
         bars.forEach(el => fillTo(el, beforeBars.get(el.dataset.bar) || '0%'));
         document.querySelectorAll('[data-line-card]').forEach(c => cardWatch?.observe(c));
         renderStdButton();
+        renderBreakButton();
+        tickBreaks();
       }
 
       // Sekali klik: Target % semua line = standar (IE & Senior IE, hari ini ke depan)
@@ -2674,6 +2683,147 @@
         });
         persistState(); renderAll();
         showToast(`${plan.length} line sekarang memakai standar ${STD_EFF}%.`);
+      }
+
+      // ==================== ISTIRAHAT ====================
+      const clockNow = () => new Date().getHours() * 60 + new Date().getMinutes();
+      const hrBefore = (at, from) => (at - from) % 60 ? null : (at - from) / 60;
+
+      function breakOptions(from, hours, current) {
+        const opts = ['<option value="">Tanpa istirahat</option>'];
+        let found = !current;
+        for (let n = 1; n < Math.ceil(hours); n++) {
+          const t = hhmm(from + n * 60), on = t === current;
+          found = found || on;
+          opts.push(`<option value="${t}" data-hr="${n}" ${on ? 'selected' : ''}>Setelah HR ${n} (${t})</option>`);
+        }
+        if (!found) opts.push(`<option value="${esc(current)}" selected>Pukul ${esc(current)}</option>`);
+        return opts.join('');
+      }
+      const breakSelect = (line, cls) => `<select name="breakStart" data-hours="${Number(line.wh) || 8}" class="${cls}">${breakOptions(startOf(line), Number(line.wh) || 8, line.breakStart || '')}</select>`;
+      // Jam mulai diganti: pilihan "setelah HR" ikut bergeser
+      document.addEventListener('input', (e) => {
+        if (e.target.name !== 'startTime') return;
+        const sel = e.target.form?.querySelector('select[name="breakStart"]'), from = toMin(e.target.value);
+        if (!sel || from === null) return;
+        const n = sel.selectedOptions[0]?.dataset.hr;
+        sel.innerHTML = breakOptions(from, Number(sel.dataset.hours), n ? hhmm(from + n * 60) : sel.value);
+      });
+
+      // Jeda yang berdiri sendiri di antara dua HR
+      function breakGap(hrNum, line) {
+        const br = breakOf(line);
+        if (br.at == null || !br.len || toMin(getHourTimeRange(hrNum, line).split(' - ')[0]) !== br.at + br.len) return '';
+        return `<div class="brk-gap"><b>☕</b><span>Istirahat</span><small>${hhmm(br.at)} - ${hhmm(br.at + br.len)}</small></div>`;
+      }
+
+      function breakState(at, len, after) {
+        const range = `${hhmm(at)}-${hhmm(at + len)}`, place = after ? ` setelah HR ${after}` : '';
+        if (activeDate !== getTodayKey() || isOff(activeDate)) return ['plan', `☕ Istirahat${place} · ${range}`];
+        const now = clockNow();
+        if (now >= at + len) return ['done', `✓ Istirahat selesai · ${range}`];
+        if (now >= at) return ['now', `☕ SEDANG ISTIRAHAT · ${at + len - now} menit lagi (${after ? `HR ${after + 1} mulai` : 'lanjut'} ${hhmm(at + len)})`];
+        if (at - now <= 10) return ['soon', `🔔 ${at - now} menit lagi istirahat · ${range}`];
+        return ['plan', `☕ Istirahat${place} · ${range}`];
+      }
+      function breakNote(line) {
+        const br = breakOf(line);
+        if (br.at == null || !br.len) return '';
+        const after = hrBefore(br.at, startOf(line)) || 0, [state, text] = breakState(br.at, br.len, after);
+        return `<div role="status" class="brk ${state}" data-brk="${br.at}|${br.len}|${after}" data-brk-line="${esc(line.name)}">${text}</div>`;
+      }
+      const breakAnnounced = new Set();
+      function tickBreaks() {
+        const started = [];
+        document.querySelectorAll('[data-brk]').forEach(el => {
+          const [at, len, after] = el.dataset.brk.split('|').map(Number), [state, text] = breakState(at, len, after);
+          if (el.className !== `brk ${state}`) el.className = `brk ${state}`;
+          if (el.textContent !== text) el.textContent = text;
+          const key = `${activeDate}|${el.dataset.brkLine}|${at}`;
+          if (state === 'now' && !breakAnnounced.has(key)) { breakAnnounced.add(key); started.push(el.dataset.brkLine); }
+        });
+        if (started.length) showToast(`☕ Istirahat dimulai: ${started.join(', ')}`);
+      }
+      setInterval(tickBreaks, 15000);
+
+      // Atur semua line sekaligus (IE & Senior IE)
+      const canSetAll = () => ['admin', 'ie', 'senior_ie'].includes(currentUser?.role);
+      function renderBreakButton() {
+        let btn = $('btnBreakAll');
+        if (!btn) {
+          btn = document.createElement('button'); btn.id = 'btnBreakAll'; btn.type = 'button';
+          btn.className = 'px-4 py-2 rounded-full text-xs font-extrabold bg-white border border-slate-200 text-[#0c2d57] shadow-sm';
+          btn.textContent = '☕ Atur istirahat';
+          btn.addEventListener('click', openBreakAll);
+          $('btnCalendar').before(btn);
+        }
+        btn.hidden = !canSetAll() || activeDate < getTodayKey() || !getActiveRecord().lines.length;
+      }
+
+      function planBreak(after, len, total) {
+        return getActiveRecord().lines.map(l => {
+          const x = { name: l.name, breakStart: hhmm(startOf(l) + after * 60), wh: Number(l.wh) || 8, target: Number(l.target) || 0, changed: false, note: '' };
+          const wh = total ? Math.round((total - len / 60) * 100) / 100 : x.wh;
+          if (wh !== x.wh) {
+            const filledPast = (l.hourlyActuals || []).some((v, i) => i >= Math.ceil(wh) && Number(v) > 0);
+            if (Number(l.startHr) > 1) x.note = 'line mulai di tengah hari';
+            else if (filledPast) x.note = 'sudah ada output di HR yang akan hilang';
+            else { x.wh = wh; x.changed = true; x.target = calcAutoDailyTarget(l.mp, wh, l.smv, l.pct) ?? x.target; }
+          }
+          return x;
+        });
+      }
+
+      function openBreakAll() {
+        if (!canSetAll()) return;
+        const first = getActiveRecord().lines[0], b = breakOf(first);
+        const box = document.createElement('div');
+        box.id = 'breakAll';
+        box.className = 'fixed inset-0 z-[60] flex items-center justify-center p-3 bg-slate-900/50';
+        const field = 'class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 text-base font-extrabold text-[#0c2d57] bg-white"';
+        box.innerHTML = `<form role="dialog" aria-modal="true" aria-label="Atur istirahat" class="w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-4 flex flex-col gap-3 text-xs font-bold text-slate-600">
+          <b class="text-base text-[#0c2d57]">☕ Atur istirahat semua line</b>
+          <label>Total jam kerja, sudah termasuk istirahat<input name="total" inputmode="decimal" value="7,5" ${field}></label>
+          <label>Istirahat setelah HR<input name="after" type="number" min="1" max="14" value="${(b.at != null && hrBefore(b.at, startOf(first))) || 4}" required ${field}></label>
+          <label>Lama istirahat (menit)<input name="len" type="number" min="5" max="120" value="${b.len || 30}" required ${field}></label>
+          <div data-preview class="rounded-xl bg-slate-100 p-3 leading-relaxed"></div>
+          <div class="flex gap-2"><button type="button" data-close class="flex-1 py-2.5 rounded-xl bg-slate-100 font-extrabold">Batal</button><button class="flex-1 py-2.5 rounded-xl bg-[#0c2d57] text-white font-extrabold">Simpan semua line</button></div></form>`;
+        document.body.appendChild(box);
+        const form = box.firstElementChild, f = form.elements, save = form.querySelector('button:not([type])');
+        const read = () => ({ after: Math.floor(Number(f.after.value)), len: Math.round(Number(f.len.value)), total: f.total.value.trim() ? parseDecimal(f.total.value, NaN) : 0 });
+        const preview = () => {
+          const { after, len, total } = read();
+          const bad = !(after >= 1 && len >= 5 && len <= 120) || Number.isNaN(total) || (total && !(total - len / 60 > after && total - len / 60 <= MAX_HR));
+          save.disabled = bad; save.style.opacity = bad ? .4 : 1;
+          const out = form.querySelector('[data-preview]');
+          if (bad) { out.textContent = 'Periksa angkanya: istirahat harus berada di dalam jam kerja.'; return; }
+          const plan = planBreak(after, len, total), sample = plan[0], line = getActiveRecord().lines[0], from = startOf(line);
+          const at = from + after * 60, end = from + Math.round(sample.wh * 60) + len;
+          const oldT = getActiveRecord().lines.reduce((s, l) => s + (Number(l.target) || 0), 0), newT = plan.reduce((s, x) => s + x.target, 0);
+          const skipped = plan.filter(x => x.note);
+          out.innerHTML = `HR 1-${after}: ${hhmm(from)}-${hhmm(at)}<br>☕ Istirahat: ${hhmm(at)}-${hhmm(at + len)}<br>HR ${after + 1} mulai ${hhmm(at + len)}, selesai ${hhmm(end)}<br>Jam kerja efektif: ${sample.wh} jam`
+            + (oldT !== newT ? `<br><b class="text-amber-700">Daily Target ${plan.length} line: ${fmt(oldT)} → ${fmt(newT)} pcs</b>` : '')
+            + (skipped.length ? `<br><span class="text-rose-700">Jam kerja tidak diubah: ${esc(skipped.map(x => `${x.name} (${x.note})`).join(', '))}</span>` : '');
+        };
+        form.addEventListener('input', preview);
+        box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('[data-close]')) box.remove(); });
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (!canSetAll() || save.disabled) return;
+          const { after, len, total } = read(), plan = planBreak(after, len, total), rec = getActiveRecord();
+          plan.forEach(x => {
+            const line = rec.lines.find(l => l.name === x.name);
+            if (!line) return;
+            line.breakStart = x.breakStart; line.breakMin = String(len);
+            if (x.changed) {
+              line.wh = x.wh; line.target = x.target; line.endHr = (Number(line.startHr) || 1) + x.wh - 1;
+              line.hourlyActuals = normalizeHourlyArray(line.hourlyActuals, x.wh);
+            }
+          });
+          box.remove(); selectedInputHour = null;
+          persistState(); renderAll(); showToast(`Istirahat disimpan untuk ${plan.length} line.`);
+        });
+        preview();
       }
 
       function drawDashboard() {
@@ -3038,6 +3188,7 @@
                   </div>
                 </div>
                 <div class="p-3 flex flex-col gap-2.5">
+                  ${breakNote(main)}
                   <div class="flex items-center justify-between gap-2">${photoOf(main, 82)}
                     <div class="text-center"><div data-count="${esc(countKey)}" class="text-4xl font-black text-slate-800 tabular-nums">${fmt(act)}</div><div class="text-xs font-bold text-slate-500">Target now ${fmt(day)}<br><span data-count="${esc(countKey)}:p">${pct}%</span> · HR ${hr}</div></div>
                     <div class="text-center rounded-xl px-2.5 py-1.5 bg-slate-100 font-black" style="color:var(--c)"><div class="text-[10px]">${diff < 0 ? 'Minus' : 'Plus'}</div><div class="text-2xl tabular-nums" data-count="${esc(countKey)}:m">${fmt(Math.abs(diff))}</div><div class="text-[10px]">pcs</div></div>
@@ -3502,7 +3653,7 @@
             const val = slotsArr[idx] || 0;
             const isSel = hr === selectedInputHour;
             const isNow = hr === activeHrNow;
-            return `
+            return breakGap(displayHr + shiftOffset(line), line) + `
               <button type="button" data-input-hr="${hr}" class="px-2.5 py-1.5 rounded-xl border text-left shrink-0 transition ${
                 isSel
                   ? 'bg-[#0c2d57] border-[#0c2d57] text-white shadow-sm'
@@ -4004,7 +4155,7 @@
           <label class="col-span-full text-[10px] font-bold text-slate-500">Foto produk<input name="photo" type="file" accept="image/*" class="block text-xs"></label>
           ${Object.entries(TEAM).map(([k, n]) => f(n, k, t[k], 'text', 'maxlength="80"')).join('')}
           ${full ? `<label class="text-[10px] font-bold text-slate-500">Tipe line<select name="type" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm">${['Reguler', 'SPS'].map(v => `<option ${typeOf(line) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
-          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}${f('Mulai istirahat', 'breakStart', line.breakStart, 'time')}${f('Lama istirahat (menit)', 'breakMin', line.breakMin, 'number', 'min="0" max="120"')}${full && !inCard ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
+          ${f('Jam mulai', 'startTime', hhmm(startOf(line)), 'time')}<label class="text-[10px] font-bold text-slate-500">Istirahat${breakSelect(line, 'w-full px-2 py-1.5 rounded-lg border border-slate-300 text-sm')}</label>${f('Lama istirahat (menit)', 'breakMin', line.breakMin || 30, 'number', 'min="0" max="120"')}${full && !inCard ? f('Jumlah mesin', 'mc', line.mc, 'number', 'min="0"') : ''}
           <button class="col-span-full py-2 rounded-xl bg-[#0c2d57] text-white text-sm font-extrabold">Simpan</button></form>`;
         box.firstElementChild.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -4036,8 +4187,8 @@
         el.dataset.sig = sig;
         const f = (label, name, type, value, more = '') => `<label class="flex flex-col text-[10px] font-bold text-slate-500">${label}<input name="${name}" type="${type}" value="${esc(value ?? '')}" ${more} class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-[#0c2d57]"></label>`;
         el.innerHTML = f('Jam mulai HR 1', 'startTime', 'time', hhmm(startOf(line)), 'required')
-          + f('Jam istirahat', 'breakStart', 'time', line.breakStart)
-          + f('Lama (menit)', 'breakMin', 'number', line.breakMin, 'min="0" max="120" style="width:90px"')
+          + `<label class="flex flex-col text-[10px] font-bold text-slate-500">Istirahat${breakSelect(line, 'px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-[#0c2d57]')}</label>`
+          + f('Lama (menit)', 'breakMin', 'number', line.breakMin || 30, 'min="0" max="120" style="width:90px"')
           + '<button class="px-3 py-2 rounded-lg bg-[#0c2d57] text-white text-xs font-extrabold">Simpan jam</button>';
         el.onsubmit = (e) => {
           e.preventDefault();
