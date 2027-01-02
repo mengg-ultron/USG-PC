@@ -1137,7 +1137,7 @@
       }
       const workedUpTo = (line, n) => slotRanges(line).slice(0, Math.max(0, n)).reduce((s, r) => s + slotWork(line, r), 0) / 60;
 
-      const noteList = (line) => (line.loss || []).map((t, i) => ({ hr: i + 1, text: String(t || '').trim() })).filter(n => n.text);
+      const noteList = (line) => (line.loss || []).map((t, i) => ({ hr: Math.max(1, Math.floor(Number(line.startHr) || 1)) + i, text: String(t || '').trim() })).filter(n => n.text);
       const notesHtml = (line) => noteList(line).map(n => `<div class="text-[11px] font-bold text-rose-700 bg-rose-50 rounded-lg px-2.5 py-1.5" style="overflow-wrap:anywhere">⚠ HR ${n.hr} (${getHourTimeRange(n.hr + shiftOffset(line), line)}): ${esc(n.text)}</div>`).join('');
 
       function getHourTimeRange(hrNum, line) {
@@ -1813,7 +1813,7 @@
         if (!f) { el.innerHTML = '<p class="text-[11px] font-bold text-slate-400">Prediksi muncul setelah output jam pertama diisi.</p>'; return; }
         el.innerHTML = `<div class="flex justify-between items-baseline gap-2"><h5 class="text-[11px] font-black uppercase text-slate-700">Prediksi Actual Output</h5><span class="text-[10px] font-bold text-slate-400">rata-rata ${f.avg.toFixed(1)} pcs/jam dari ${f.filled} jam</span></div>
           <div class="text-xs font-bold text-slate-500 my-1">Akhir jam kerja: <b class="text-lg ${f.total >= goal ? 'text-emerald-700' : 'text-rose-600'}">${fmt(f.total)}</b> / komitmen ${fmt(goal)}</div>
-          ${f.hours.slice(0, 1).map(x => `<div class="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-center"><div class="text-[10px] font-bold text-slate-500">Prediksi HR ${x.hr}${x.overtime ? ' (lembur)' : ''} · ${getHourTimeRange(x.hr, line)}</div><div class="text-2xl font-black text-violet-700">±${fmt(x.pcs)} pcs</div><div class="text-[10px] font-bold text-slate-500">total menjadi ${fmt(x.cum)}</div></div>`).join('')}`;
+          ${f.hours.slice(0, 1).map(x => `<div class="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-center"><div class="text-[10px] font-bold text-slate-500">Prediksi HR ${x.hr}${x.overtime ? ' (lembur)' : ''} · ${getHourTimeRange(x.hr + shiftOffset(line), line)}</div><div class="text-2xl font-black text-violet-700">±${fmt(x.pcs)} pcs</div><div class="text-[10px] font-bold text-slate-500">total menjadi ${fmt(x.cum)}</div></div>`).join('')}`;
       }
 
       function calcLineMetrics(line, hrOverride) {
@@ -3015,6 +3015,7 @@
       }
 
       // Titik grafik per jam untuk satu line
+      const chartOff = new Set();
       function drawLineTrend(el, line, activeHr) {
         const m = calcLineMetrics(line, activeHr);
         const first = Math.max(1, Math.floor(Number(line.startHr) || 1));
@@ -3026,18 +3027,33 @@
           return { hr: first + i, v, t, done: v > 0 || (first + i < activeHr && first + i !== nextHr),
             plan: t ? v / t * 100 : 0, eff: mp && mins ? v * smv / (mp * mins) * 100 : 0, prod: mc && mins ? v * 8 * 60 / mins / mc : 0 }; });
         const top = Math.max(tgt, ...rows.map(r => r.v), 1), maxProd = Math.max(...rows.map(r => r.prod), 1);
-        const bar = (key, h, color, label, inner = '') => `<div data-s="${key}" style="width:22px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font-size:9px;font-weight:800;white-space:nowrap">${label}</span><div style="position:relative;width:100%;height:${Math.min(1, h) * 85}%;background:${color};border-radius:5px 5px 0 0">${inner}</div></div>`;
+        const bar = (key, h, color, label, inner = '') => `<div data-s="${key}" style="flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font-size:9px;font-weight:800;white-space:nowrap">${label}</span><div style="position:relative;width:100%;height:${Math.min(1, h) * 85}%;background:${color};border-radius:5px 5px 0 0">${inner}</div></div>`;
         const chips = [['t', 'Target', '#cbd5e1'], ['a', 'Total Production', '#e11d48'], ['p', '% Actual/Plan', '#4f46e5'], ['e', '% Efficiency', '#d97706'], ['q', 'Productivity', '#0891b2']];
         const pred = new Map((forecastOf(line)?.hours || []).slice(0, 1).map(x => [x.hr, x.pcs]));
+        const so = shiftOffset(line);
         el.innerHTML = `<div class="flex flex-wrap gap-1.5 mb-3">${chips.map(([k, n, c]) => `<button type="button" class="chip" data-chip="${k}" aria-pressed="true"><span style="color:${c}">■</span> ${n}</button>`).join('')}</div>
-          <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `${breakGap(r.hr, line)}<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
+          <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `${breakGap(r.hr + so, line)}<div style="text-align:center"><div style="height:190px;width:126px;display:flex;gap:4px;align-items:flex-end">
             ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ''}
-            </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span>${breakTag(r.hr, line)}${noteList(line).filter(n => n.hr + shiftOffset(line) === r.hr).map(n => `<span style="display:block;max-width:104px;margin:2px auto 0;color:#be123c;font-size:9px;font-weight:800;white-space:normal;overflow-wrap:anywhere">⚠ ${esc(n.text)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
+            </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr + so, line)}</span>${breakTag(r.hr + so, line)}${noteList(line).filter(n => n.hr === r.hr).map(n => `<span style="display:block;max-width:104px;margin:2px auto 0;color:#be123c;font-size:9px;font-weight:800;white-space:normal;overflow-wrap:anywhere">⚠ ${esc(n.text)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
+        const apply = () => {
+          const off = (k) => chartOff.has(k);
+          el.querySelectorAll('[data-chip]').forEach(c => { c.classList.toggle('off', off(c.dataset.chip)); c.setAttribute('aria-pressed', String(!off(c.dataset.chip))); });
+          el.querySelectorAll('[data-s]').forEach(x => {
+            const k = x.dataset.s;
+            if (k !== 't') { x.style.display = off(k) ? 'none' : k === 'a' ? '' : 'flex'; return; }
+            // Batang Total Production berada di dalam batang Target, jadi keduanya harus mati agar ruangnya dilepas
+            x.style.display = off('t') && (off('a') || !x.querySelector('[data-s="a"]')) ? 'none' : 'flex';
+            x.firstElementChild.style.visibility = off('t') ? 'hidden' : '';
+            x.lastElementChild.style.background = off('t') ? 'transparent' : '#d5dde8';
+          });
+        };
         el.querySelectorAll('[data-chip]').forEach(c => c.addEventListener('click', () => {
-          const off = c.classList.toggle('off'); c.setAttribute('aria-pressed', String(!off));
-          el.querySelectorAll(`[data-s="${c.dataset.chip}"]`).forEach(x => x.style.visibility = off ? 'hidden' : 'visible');
+          const k = c.dataset.chip;
+          chartOff.has(k) ? chartOff.delete(k) : chartOff.add(k);
+          apply();
         }));
+        apply(); // pilihan tetap berlaku setelah grafik diperbarui
       }
 
       function renderDashboardBase() {
