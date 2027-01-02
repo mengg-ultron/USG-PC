@@ -251,6 +251,7 @@
   @media (max-width:768px),(pointer:coarse){
     #modeNav,#floatBar{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(255,255,255,.96) !important}
   }
+#teamPerf{position:relative;z-index:20}
 </style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
@@ -636,7 +637,7 @@
                 <span id="opSelectedHourRange" class="px-2.5 py-0.5 rounded-full bg-[#0c2d57]/10 text-[#0c2d57] text-[10px] font-extrabold tabular-nums">HR 1 · 07:00 - 08:00</span>
               </div>
               <div id="opHourPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
-              <label class="flex items-center gap-2 mt-2 text-[10px] font-bold text-slate-500">Alasan loss jam ini<select id="opLossReason" class="flex-1 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"><option value="">Tidak ada</option><option>Mesin rusak</option><option>Tunggu material</option><option>Ganti style</option><option>Absen / MP kurang</option><option>Masalah kualitas</option><option>Lainnya</option></select></label>
+              <label class="flex items-center gap-2 mt-2 text-[10px] font-bold text-slate-500">Catatan jam ini<input id="opLossReason" type="text" maxlength="120" placeholder="mis. Lockstitch mesin rusak" autocomplete="off" class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-rose-700"></label>
             </div>
 
             <div class="grid grid-cols-4 sm:grid-cols-8 gap-2 pt-2">
@@ -1135,6 +1136,9 @@
         return to - from - (br.at != null ? Math.max(0, Math.min(to, br.at + br.len) - Math.max(from, br.at)) : 0);
       }
       const workedUpTo = (line, n) => slotRanges(line).slice(0, Math.max(0, n)).reduce((s, r) => s + slotWork(line, r), 0) / 60;
+
+      const noteList = (line) => (line.loss || []).map((t, i) => ({ hr: i + 1, text: String(t || '').trim() })).filter(n => n.text);
+      const notesHtml = (line) => noteList(line).map(n => `<div class="text-[11px] font-bold text-rose-700 bg-rose-50 rounded-lg px-2.5 py-1.5" style="overflow-wrap:anywhere">⚠ HR ${n.hr} (${getHourTimeRange(n.hr + shiftOffset(line), line)}): ${esc(n.text)}</div>`).join('');
 
       function getHourTimeRange(hrNum, line) {
         const ranges = slotRanges(line), i = Math.max(1, Number(hrNum) - shiftOffset(line)) - 1;
@@ -3029,7 +3033,7 @@
           <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `${breakGap(r.hr, line)}<div style="text-align:center"><div style="height:190px;display:flex;gap:4px;align-items:flex-end">
             ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ''}
-            </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span>${breakTag(r.hr, line)}</div></div>`).join('')}</div></div>`;
+            </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr, line)}</span>${breakTag(r.hr, line)}${noteList(line).filter(n => n.hr + shiftOffset(line) === r.hr).map(n => `<span style="display:block;max-width:104px;margin:2px auto 0;color:#be123c;font-size:9px;font-weight:800;white-space:normal;overflow-wrap:anywhere">⚠ ${esc(n.text)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
         el.querySelectorAll('[data-chip]').forEach(c => c.addEventListener('click', () => {
           const off = c.classList.toggle('off'); c.setAttribute('aria-pressed', String(!off));
           el.querySelectorAll(`[data-s="${c.dataset.chip}"]`).forEach(x => x.style.visibility = off ? 'hidden' : 'visible');
@@ -3220,6 +3224,7 @@
                   </div>
                   ${teamBox(main)}
                   <div class="box" style="grid-template-columns:1fr auto"><b>${wh} HRS</b><b>${hhmm(startOf(main))} - ${endOf(main, wh)}</b>${breakNote(main)}</div>
+                  ${lines.map(notesHtml).join('')}
                 </div>
               </div>`;
             };
@@ -3656,7 +3661,7 @@
           selectedInputHour = activeHrNow;
         }
         const slotsArr = normalizeHourlyArray(line.hourlyActuals, slotHours(line));
-        $('opLossReason').value = line.loss?.[selectedInputHour - 1] || '';
+        if (document.activeElement !== $('opLossReason')) $('opLossReason').value = line.loss?.[selectedInputHour - 1] || '';
         $('opLossReason').disabled = !currentUser;
         const selDisplayHr = startHrOffset + selectedInputHour - 1;
         const selRangeEl = $('opSelectedHourRange');
@@ -4049,7 +4054,14 @@
             <div class="flex flex-wrap items-center gap-2 max-w-full">
               ${pills(TP_TABS, tpRole, 'data-tprole')}
               ${pills([['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], tpPeriod, 'data-tpperiod')}
-              <button type="button" data-tpexport class="px-4 py-2 rounded-full border border-slate-200 bg-white text-[11px] font-extrabold text-[#0c2d57]">&#8595; Export</button>
+              <div class="relative" data-tpmenuwrap>
+                <button type="button" data-tpmenu aria-expanded="${tpMenu}" class="px-4 py-2 rounded-full bg-[#0c2d57] text-white text-[11px] font-extrabold">Export ▾</button>
+                <div class="${tpMenu ? '' : 'hidden'} absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-xl p-2.5 z-40" data-tpmenubox>
+                  <div class="px-2 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Export Period</div>
+                  <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-2">${['daily', 'weekly', 'monthly'].map(v => `<button type="button" data-tpperiod="${v}" class="py-1 rounded-lg text-[10px] font-extrabold uppercase ${v === tpPeriod ? 'bg-[#0c2d57] text-white' : 'text-slate-600'}">${v}</button>`).join('')}</div>
+                  <div class="border-t border-slate-100 pt-1.5 flex flex-col gap-0.5">${[['pdf', 'Export as PDF', '#f43f5e'], ['xls', 'Export Excel (.xls + Chart)', '#0284c7'], ['csv', 'Export as CSV (Raw Data)', '#10b981']].map(([v, t, c]) => `<button type="button" data-tpexport="${v}" class="w-full px-3 py-2 rounded-xl text-left text-xs font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-2.5"><span class="w-2 h-2 rounded-full" style="background:${c}"></span>${t}</button>`).join('')}</div>
+                </div>
+              </div>
             </div>
           </div>
           ${list.length ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-start">${list.map((p, i) => {
@@ -4074,25 +4086,70 @@
         </div>`;
       }
 
-      function exportTeamPerf() {
-        const sheets = TP_TABS.map(([role, label]) => ({ label, rows: teamStats(role, tpPeriod).map(p => ({
-          Nama: p.name, Line: p.rows.map(r => r.name).join(', '), 'Efficiency (%)': Math.round(p.eff * 100) / 100,
-          'pcs/mcshift': p.prod === null ? '' : Math.round(p.prod * 100) / 100, 'Achievement (%)': p.ach, 'Total MP': p.mp,
-          Actual: p.actual, Target: p.target, Forecast: p.goal })) })).filter(s => s.rows.length);
+      let tpMenu = false;
+      const tpData = () => TP_TABS.map(([role, label]) => ({ label, rows: teamStats(role, tpPeriod).map(p => ({
+        Nama: p.name, Line: p.rows.map(r => r.name).join(', '), 'Efficiency (%)': Math.round(p.eff * 100) / 100,
+        'pcs/mcshift': p.prod === null ? '' : Math.round(p.prod * 100) / 100, 'Achievement (%)': p.ach, 'Total MP': p.mp,
+        Actual: p.actual, Target: p.target, Forecast: p.goal })) })).filter(s => s.rows.length);
+      const saveFile = (text, type, name) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type }));
+        a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+
+      function exportTeamPerf(format) {
+        const sheets = tpData();
         if (!sheets.length) return showToast('Belum ada data tim untuk diekspor.');
-        if (!window.XLSX) return showToast('Perlu internet untuk membuat Excel.');
-        const book = XLSX.utils.book_new();
-        sheets.forEach(s => XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(s.rows), s.label));
-        XLSX.writeFile(book, `team-performance-${tpPeriod}-${activeDate}.xlsx`);
+        const title = `Team Performance ${tpPeriod.toUpperCase()} - ${formatDateReadable(activeDate)}`;
+        const file = `team-performance-${tpPeriod}-${activeDate}`;
+        const cols = Object.keys(sheets[0].rows[0]);
+        if (format === 'csv') {
+          // Awalan = + - @ dinetralkan agar tidak dijalankan sebagai rumus oleh Excel
+          const cell = (v) => `"${String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
+          const lines = [['Jabatan', ...cols], ...sheets.flatMap(s => s.rows.map(r => [s.label, ...cols.map(c => r[c])]))];
+          return saveFile(lines.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv;charset=utf-8', `${file}.csv`);
+        }
+        if (format === 'xls') {
+          const table = (s) => `<h3>${esc(s.label)}</h3><table border="1"><tr>${[...cols, 'Grafik Efficiency'].map(c => `<th style="background:#0c2d57;color:#fff">${esc(c)}</th>`).join('')}</tr>${s.rows.map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join('')}<td style="color:${r['Efficiency (%)'] >= STD_EFF ? '#047857' : '#b45309'}">${'█'.repeat(Math.round(r['Efficiency (%)'] / 5))}</td></tr>`).join('')}</table>`;
+          return saveFile(`<html><head><meta charset="utf-8"></head><body><h2>${esc(title)}</h2>${sheets.map(table).join('<br>')}</body></html>`, 'application/vnd.ms-excel', `${file}.xls`);
+        }
+        if (!window.jspdf?.jsPDF) return showToast('Perlu internet untuk membuat PDF.');
+        const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        const xs = [14, 56, 120, 140, 160, 178, 194, 212, 230], heads = ['Nama', 'Line', 'Eff %', 'pcs/mc', 'Ach %', 'MP', 'Actual', 'Target', 'Grafik Eff'];
+        let y = 16;
+        const row = (values, bold) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); values.forEach((v, i) => doc.text(String(v), xs[i], y)); };
+        doc.setFontSize(13); doc.setFont('helvetica', 'bold'); doc.text(title, 14, y); y += 10;
+        sheets.forEach(s => {
+          if (y > 175) { doc.addPage(); y = 16; }
+          doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.text(s.label, 14, y); y += 6;
+          doc.setFontSize(9); row(heads, true); y += 6;
+          s.rows.forEach(r => {
+            const line = doc.splitTextToSize(r.Line, 60);
+            if (y + line.length * 4 > 196) { doc.addPage(); y = 16; row(heads, true); y += 6; }
+            row([doc.splitTextToSize(r.Nama, 40)[0], line, r['Efficiency (%)'], r['pcs/mcshift'], r['Achievement (%)'], r['Total MP'], r.Actual, r.Target]);
+            doc.setFillColor(...(r['Efficiency (%)'] >= STD_EFF ? [4, 120, 87] : [180, 83, 9]));
+            doc.rect(230, y - 3, Math.max(0.5, Math.min(100, r['Efficiency (%)']) * 0.5), 3.5, 'F');
+            y += Math.max(1, line.length) * 4 + 2;
+          });
+          y += 4;
+        });
+        doc.save(`${file}.pdf`);
       }
 
+      // Klik di luar menu menutup pilihan export
+      document.addEventListener('click', (e) => {
+        if (tpMenu && !e.target.closest('[data-tpmenuwrap]')) { tpMenu = false; $('teamPerf').querySelector('[data-tpmenubox]')?.classList.add('hidden'); }
+      });
+
       $('teamPerf').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-tprole],[data-tpperiod],[data-tpexport],[data-tpopen],[data-tpline]');
+        const b = e.target.closest('[data-tprole],[data-tpperiod],[data-tpexport],[data-tpmenu],[data-tpopen],[data-tpline]');
         if (!b) return;
         const d = b.dataset;
         if (d.tprole) tpRole = d.tprole;
         else if (d.tpperiod) tpPeriod = d.tpperiod;
-        else if ('tpexport' in d) return exportTeamPerf();
+        else if ('tpmenu' in d) tpMenu = !tpMenu;
+        else if (d.tpexport) { exportTeamPerf(d.tpexport); tpMenu = false; }
         else if (d.tpline) return getActiveRecord().lines.some(l => l.name === d.tpline) ? openPerfModal(d.tpline) : showToast(`${d.tpline} tidak ada pada tanggal ini.`);
         else tpOpen.has(d.tpopen) ? tpOpen.delete(d.tpopen) : tpOpen.add(d.tpopen);
         renderTeamPerf();
@@ -4994,7 +5051,7 @@
         if (!currentUser || !line || !selectedInputHour) return;
         const loss = Array.from({ length: MAX_HR }, (_, i) => line.loss?.[i] || '');
         loss[selectedInputHour - 1] = e.target.value;
-        line.loss = loss;
+        line.loss = loss.map(t => String(t).trim());
         persistState();
         renderAll();
       });
