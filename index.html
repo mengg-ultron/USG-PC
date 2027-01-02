@@ -200,6 +200,22 @@
   .fx-spark{width:8px;height:8px;background:#fde047;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
   #btnCoinSound{align-self:flex-end;padding:4px 12px;border-radius:99px;border:1px solid #e2e8f0;background:#fff;font-size:11px;font-weight:800;color:#334155}
 </style>
+<style>
+  /* ===== Optimasi performa ===== */
+  body{background-attachment:scroll !important}
+  .glass-card{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+  /* Denyut merah: hanya opacity yang dianimasikan, jauh lebih ringan daripada box-shadow */
+  .lc{position:relative}
+  .lc.crit{animation:none;box-shadow:0 0 0 2px rgba(225,29,72,.45)}
+  .lc.crit::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 4px rgba(225,29,72,.85),inset 0 0 18px 3px rgba(225,29,72,.35);animation:critFade 3.2s ease-in-out infinite;will-change:opacity}
+  @keyframes critFade{0%,100%{opacity:.12}50%{opacity:1}}
+  /* Kartu di luar layar tidak menjalankan animasi */
+  .lc.off::after,.lc.off .lc-h::before,.lc.off .lc-h::after{animation-play-state:paused !important}
+  @media (prefers-reduced-motion:reduce){.lc.crit::after{animation:none;opacity:1}}
+  @media (max-width:768px),(pointer:coarse){
+    #modeNav,#floatBar{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(255,255,255,.96) !important}
+  }
+</style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash" role="img" aria-label="PT Ungaran Sari Garments Congol 3">
@@ -2507,17 +2523,25 @@
       }
 
       const barEls = () => [...$('dashboardView').querySelectorAll('[data-bar]')];
+      const onScreen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; };
+
       function fillTo(el, from) {
         const to = el.style.width;
         el.getAnimations().forEach(a => a.cancel());
-        if (calmMotion() || from === to) return;
-        el.animate([{ width: from }, { width: to }], { duration: COUNT_MS, easing: 'cubic-bezier(.25,1,.5,1)' });
+        const ratio = parseFloat(from) / parseFloat(to);
+        if (calmMotion() || from === to || !Number.isFinite(ratio)) return;
+        // transform tidak memaksa browser menghitung ulang tata letak
+        el.style.transformOrigin = 'left';
+        el.animate([{ transform: `scaleX(${ratio})` }, { transform: 'scaleX(1)' }], { duration: COUNT_MS, easing: 'cubic-bezier(.25,1,.5,1)' });
       }
+
+      const cardWatch = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('off', !e.isIntersecting))) : null;
 
       // Kembali ke Main Dashboard: angka dan bar mengisi lagi dari nol
       function replayDashboard() {
-        countEls().forEach(el => countTo(el, 0));
-        barEls().forEach(el => fillTo(el, '0%'));
+        const nums = countEls().filter(onScreen), bars = barEls().filter(onScreen);
+        nums.forEach(el => countTo(el, 0));
+        bars.forEach(el => fillTo(el, '0%'));
       }
 
       function renderDashboard() {
@@ -2525,8 +2549,10 @@
         const beforeBars = new Map(barEls().map(el => [el.dataset.bar, el.style.width]));
         countEls().forEach(el => { if (el._run) { el.textContent = el._final; el._run = 0; } });
         drawDashboard();
-        countEls().forEach(el => countTo(el, before.get(el.dataset.count || el.id) || 0));
-        barEls().forEach(el => fillTo(el, beforeBars.get(el.dataset.bar) || '0%'));
+        const nums = countEls().filter(onScreen), bars = barEls().filter(onScreen);
+        nums.forEach(el => countTo(el, before.get(el.dataset.count || el.id) || 0));
+        bars.forEach(el => fillTo(el, beforeBars.get(el.dataset.bar) || '0%'));
+        document.querySelectorAll('[data-line-card]').forEach(c => cardWatch?.observe(c));
       }
 
       function drawDashboard() {
