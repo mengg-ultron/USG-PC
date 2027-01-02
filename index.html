@@ -254,6 +254,25 @@
 #teamPerf{position:relative;z-index:20}
 img[data-zoom]{cursor:zoom-in}
 </style>
+<style>
+.off-wrap{background:#fff;border:1px solid #e2e8f0;border-radius:22px;padding:18px;display:grid;gap:18px;grid-template-columns:150px 1fr;--o:#0c2d57}
+.off-leaf{border:2px solid var(--o);border-radius:14px;overflow:hidden;text-align:center;align-self:start}
+.off-leaf span{display:block;background:var(--o);color:#fff;font-weight:800;font-size:12px;padding:6px}
+.off-leaf b{display:block;font-size:64px;line-height:1.15;color:var(--o)}
+.off-leaf small{display:block;padding-bottom:8px;font-weight:700;color:#64748b}
+.off-wrap h3{font-size:24px;font-weight:900;color:var(--o)}
+.off-wrap p{font-size:13px;font-weight:600;color:#475569}
+.off-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:12px 0}
+.off-week i{font-style:normal;text-align:center;font-size:11px;font-weight:800;padding:6px 0;border-radius:10px;background:#f1f5f9;color:#334155}
+.off-week i.x{background:#fee2e2;color:#b91c1c}
+.off-week i.now{outline:2px solid var(--o);outline-offset:1px}
+.off-btn{padding:8px 14px;border-radius:10px;font-size:12px;font-weight:800;border:1.5px solid var(--o);color:var(--o)}
+.off-btn.main{background:var(--o);color:#fff}
+.off-lines{grid-column:1/-1;border-top:2px dashed #cbd5e1;padding-top:12px;display:flex;flex-wrap:wrap;gap:6px}
+.off-lines p{width:100%}
+.off-lines span{font-size:11px;font-weight:800;color:#64748b;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:5px 10px}
+@media(max-width:600px){.off-wrap{grid-template-columns:1fr}.off-leaf{width:130px}}
+</style>
 </head>
 <body class="antialiased selection:bg-sky-200 selection:text-sky-900 pb-10">
   <div id="splash" role="img" aria-label="PT Ungaran Sari Garments Congol 3">
@@ -2842,12 +2861,52 @@ img[data-zoom]{cursor:zoom-in}
         preview();
       }
 
+      // Tampilan hari libur (mode satu tanggal). Lembur yang sudah ada output tetap tampil normal.
+      function renderOffDay() {
+        const off = $('rangePill').classList.contains('hidden') && isOff(activeDate) ? holidayOf(activeDate) : null;
+        const kpi = $('kpiActual').closest('section');
+        kpi.classList.toggle('hidden', !!off);
+        $('linesGrid').closest('section').classList.toggle('hidden', !!off);
+        $('offPanel')?.remove();
+        if (!off) return;
+        const at = (d) => new Date(d + 'T12:00:00');
+        const fmtDay = (d, o) => at(d).toLocaleDateString('id-ID', o);
+        const color = { nasional: '#b91c1c', cuti: '#b45309', pabrik: '#6d28d9', minggu: '#0c2d57' }[off.type];
+        const label = { nasional: 'Libur nasional', cuti: 'Cuti bersama', pabrik: 'Libur pabrik', minggu: 'Libur mingguan' }[off.type];
+        let next = activeDate;
+        for (let i = 0; i < 40; i++) { next = shiftDateKey(next, 1); if (!holidayOf(next)) break; }
+        const monday = shiftDateKey(activeDate, -((at(activeDate).getDay() + 6) % 7));
+        const week = Array.from({ length: 7 }, (_, i) => {
+          const d = shiftDateKey(monday, i);
+          return `<i class="${holidayOf(d) ? 'x' : ''} ${d === activeDate ? 'now' : ''}">${fmtDay(d, { weekday: 'short' })}<br>${at(d).getDate()}</i>`;
+        }).join('');
+        const names = [...new Set(viewRecord().lines.map(l => { const n = getLineBaseInfo(l.name); return n.type === 'dual' ? n.base : l.name; }))]
+          .sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true }));
+        kpi.insertAdjacentHTML('beforebegin', `<section id="offPanel" class="off-wrap" style="--o:${color}">
+          <div class="off-leaf"><span>${fmtDay(activeDate, { month: 'long', year: 'numeric' })}</span><b>${at(activeDate).getDate()}</b><small>${fmtDay(activeDate, { weekday: 'long' })}</small></div>
+          <div>
+            <p>${label}</p><h3>${esc(off.name)}</h3>
+            <p>Tidak ada produksi. Hari ini tidak dihitung dalam forecast, efisiensi, dan productivity.</p>
+            <div class="off-week">${week}</div>
+            <p style="margin-bottom:10px">Masuk kembali ${fmtDay(next, { weekday: 'long', day: 'numeric', month: 'long' })}.</p>
+            <div class="flex flex-wrap gap-2"><button type="button" class="off-btn main" data-off="prev">Lihat hari kerja terakhir</button><button type="button" class="off-btn" data-off="cal">Buka kalender</button></div>
+          </div>
+          ${names.length ? `<div class="off-lines"><p>${names.length} line istirahat</p>${names.map(n => `<span>${esc(n)}</span>`).join('')}</div>` : ''}
+        </section>`);
+        $('offPanel').addEventListener('click', (e) => {
+          const act = e.target.closest('[data-off]')?.dataset.off;
+          if (act === 'cal') openCalendar({ anchor: $('btnCalendar') });
+          if (act === 'prev') { const input = $('dashDatePicker'); input.value = stepWorkday(activeDate, -1); input.dispatchEvent(new Event('change')); }
+        });
+      }
+
       function drawDashboard() {
         renderPersonBar();
         renderFloatBar();
         renderDashboardBase();
         renderLossPareto();
         renderTeamPerf();
+        renderOffDay();
         const lines = viewRecord().lines;
         const item = (name, sub, right, cls) => `<div class="rounded-xl border p-2.5 flex items-start justify-between gap-2 ${cls}"><div class="min-w-0"><div class="text-xs font-black text-slate-800">${esc(name)}</div><div class="text-[10px] font-bold text-slate-500">${esc(sub)}</div></div><div class="text-xs font-black text-right">${esc(right)}</div></div>`;
         const behind = lines.map(l => ({ l, m: calcLineMetrics(l, getActiveHour()) }))
@@ -4237,7 +4296,7 @@ img[data-zoom]{cursor:zoom-in}
         else if ('type' in d) { lineType = d.type; renderDashboard(); }
         else if (d.fb === 'single' || d.fb === 'range') { setRangeMode(d.fb === 'range'); renderDashboard(); }
         else {
-          const input = $('dashDatePicker'); input.value = stepWorkday(activeDate, d.fb === 'next' ? 1 : -1);
+          const input = $('dashDatePicker'); input.value = shiftDateKey(activeDate, d.fb === 'next' ? 1 : -1);
           input.dispatchEvent(new Event('change', { bubbles: true }));
         }
         syncFloatBar();
