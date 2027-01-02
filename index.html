@@ -3128,7 +3128,7 @@ img[data-zoom]{cursor:zoom-in}
         const so = shiftOffset(line);
         el.innerHTML = `<div class="flex flex-wrap gap-1.5 mb-3">${chips.map(([k, n, c]) => `<button type="button" class="chip" data-chip="${k}" aria-pressed="true"><span style="color:${c}">■</span> ${n}</button>`).join('')}</div>
           <div style="overflow-x:auto"><div style="display:flex;gap:16px;min-width:max-content">${rows.map(r => `<div style="text-align:center"><div style="height:190px;width:126px;display:flex;gap:4px;align-items:flex-end">
-            ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
+            ${bar('t', r.t / top, '#d5dde8', Math.round(r.t), r.done ? `<div data-s="a" data-h="${r.v / top}" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, r.v / (r.t || 1) * 100)}%;background:${r.v >= Math.round(r.t) ? '#047857' : '#e11d48'};color:#fff;font-size:10px;font-weight:800;border-radius:5px 5px 0 0">${fmt(r.v)}</div>` : pred.has(r.hr) ? `<div data-s="a" data-h="${pred.get(r.hr) / top}" title="Prediksi" style="position:absolute;bottom:0;width:100%;height:${Math.min(100, pred.get(r.hr) / (tgt || 1) * 100)}%;border:2px dashed #6d28d9;background:rgba(109,40,217,.12);color:#5b21b6;font-size:9px;font-weight:800;border-radius:5px 5px 0 0">±${fmt(pred.get(r.hr))}</div>` : '')}
             ${r.done ? bar('p', r.plan / 100, '#4f46e5', Math.round(r.plan) + '%') + bar('e', r.eff / 100, '#d97706', r.eff.toFixed(1) + '%') + (mc ? bar('q', r.prod / maxProd, '#0891b2', r.prod.toFixed(1)) : '') : ['p', 'e', ...(mc ? ['q'] : [])].map(k => `<div data-s="${k}" style="flex:1 1 0;min-width:0"></div>`).join('')}
             </div><div class="text-[10px] font-extrabold text-slate-600 border-t border-slate-300 pt-1">HR ${r.hr}<br><span class="font-semibold text-slate-400">${getHourTimeRange(r.hr + so, line)}</span>${breakTag(r.hr + so, line)}${noteList(line).filter(n => n.hr === r.hr).map(n => `<span style="display:block;max-width:104px;margin:2px auto 0;color:#be123c;font-size:9px;font-weight:800;white-space:normal;overflow-wrap:anywhere">⚠ ${esc(n.text)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
         const row = el.querySelector('[data-chip]').parentElement;
@@ -3144,7 +3144,20 @@ img[data-zoom]{cursor:zoom-in}
             } else if (k === 'a') x.style.display = !solo || solo === 'a' ? '' : 'none';
             else x.style.display = !solo || solo === k ? 'flex' : 'none';
           });
-          el.querySelectorAll('[data-s="t"]').forEach(x => { x.parentElement.style.width = solo ? '68px' : '126px'; });
+          el.querySelectorAll('[data-s="t"]').forEach(x => { x.parentElement.style.width = solo ? '42px' : '108px'; x.parentElement.style.margin = '0 auto';
+            const box = x.lastElementChild, bar = box.querySelector('[data-s="a"]'), mode = solo === 'a';
+            box.dataset.th ??= box.style.height;
+            if (bar) bar.dataset.own ??= bar.style.height;
+            const target = parseFloat(box.dataset.th) / 85; // posisi target terhadap nilai tertinggi (0–1)
+            box.style.height = mode ? '85%' : box.dataset.th;
+            if (mode) box.style.background = 'transparent';
+            x.firstElementChild.style.visibility = mode ? 'hidden' : '';
+            if (bar) bar.style.height = mode ? `${Number(bar.dataset.h) * 100}%` : bar.dataset.own;
+            box.querySelector('.tline')?.remove();
+            if (mode) box.insertAdjacentHTML('beforeend', `<i class="tline" title="Target ${x.firstElementChild.textContent}" style="position:absolute;left:-5px;right:-5px;bottom:${target * 100}%;border-top:2px dashed #475569;z-index:1"></i>`);
+          });
+          el.querySelectorAll('[data-s]:not([data-s="a"])').forEach(x => { x.style.maxWidth = solo ? '30px' : '24px'; x.parentElement.style.justifyContent = 'center'; });
+          el.querySelector('[data-chip]').parentElement.nextElementSibling.firstElementChild.style.gap = solo ? '12px' : '16px';
           if (!animate) return;
           el.querySelectorAll('[data-s]:not([data-s="a"])').forEach((x, n) => {
             const b = x.lastElementChild;
